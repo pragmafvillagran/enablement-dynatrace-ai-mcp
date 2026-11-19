@@ -645,7 +645,8 @@ def initialize_rag():
         # Gemini embeddings
         embeddings = GoogleGenerativeAIEmbeddings(
             google_api_key=os.getenv("GEMINI_API_KEY"),
-            model="models/gemini-embedding-001"
+            model="models/gemini-embedding-001",
+            transport="rest"
         )
 
         # Create text splitter
@@ -671,7 +672,8 @@ def initialize_rag():
         llm = ChatGoogleGenerativeAI(
             google_api_key=os.getenv("GEMINI_API_KEY"),
             model="gemini-3.5-flash-lite",
-            temperature=0.7
+            temperature=0.7,
+            transport="rest"
         )
 
 
