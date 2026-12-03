@@ -865,6 +865,7 @@
                     <button class="quick-btn" onclick="sendQuickMessage('How does OpenTelemetry work?')">OpenTelemetry</button>
                     <button class="quick-btn" onclick="sendQuickMessage('Explain Grail and DQL')">Grail & DQL</button>
                     <button class="quick-btn" onclick="sendQuickMessage('What is OpenLLMetry?')">OpenLLMetry</button>
+                    <button class="quick-btn" onclick="sendQuickMessage('What is Traceloop?')">Traceloop</button>
                 </div>
             </div>
 
@@ -950,7 +951,7 @@
         }
 
         // Send message
-        async function sendMessage() {
+        async function _sendMessage() {
             const message = messageInput.value.trim();
             if (!message || isLoading) return;
 
@@ -969,6 +970,72 @@
             // Use AbortController with 2 minute timeout for long LLM responses
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 120000);
+
+            try {
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        use_rag: useRagCheckbox.checked,
+                        simulate_errors: simulateErrorsCheckbox.checked
+                    }),
+                    signal: controller.signal
+                });
+
+                clearTimeout(timeoutId);
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.detail || 'Failed to get response');
+                }
+
+                const data = await response.json();
+                removeTypingIndicator(loadingId);
+
+                const replyText = (data.response && data.response.trim())
+                    ? data.response
+                    : '*(El modelo devolvió una respuesta vacía)*';
+                addMessage(replyText, 'assistant', data.sources);
+
+            } catch (error) {
+                console.error('Error:', error);
+                removeTypingIndicator(loadingId);
+                if (error.name === 'AbortError') {
+                    showToast('Request timed out. Try a simpler question.', 'error');
+                } else {
+                    showToast(`Error: ${error.message}`, 'error');
+                }
+            } finally {
+                clearTimeout(timeoutId);
+                isLoading = false;
+                sendButton.disabled = false;
+            }
+        }
+
+
+        // Send message
+        async function sendMessage() {
+            const message = messageInput.value.trim();
+            if (!message || isLoading) return;
+
+            // Hide empty state
+            emptyState.style.display = 'none';
+
+            // Add user message
+            addMessage(message, 'user');
+            messageInput.value = '';
+            
+            // Show loading
+            isLoading = true;
+            sendButton.disabled = true;
+            const loadingId = showTypingIndicator();
+
+            // Use AbortController with 2 minute timeout for long LLM responses
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 300000);
 
             try {
                 const response = await fetch('/chat', {

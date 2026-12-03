@@ -36,3 +36,9 @@ traceloop-sdk
 opentelemetry-exporter-otlp
 opentelemetry-instrumentation-fastapi
 langchain-google-genai
+
+#Ollama
+langchain-ollama
+
+#SQLAlchemy
+SQLAlchemy>=1.4,<2.1

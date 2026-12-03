@@ -148,3 +148,6 @@ docs/javascripts/mermaid.min.js
 **/gen/*/*.yaml
 **/gen/**.yaml
 **-gen.yaml
+
+# backups
+*.bkp
