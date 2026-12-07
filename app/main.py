@@ -1,4 +1,5 @@
 import os
+import random
 import logging
 import warnings
 from pathlib import Path
@@ -48,6 +49,17 @@ APP_HOST = os.getenv("APP_HOST", "0.0.0.0")
 APP_PORT = int(os.getenv("APP_PORT", 8000))
 RETRIEVER_K = int(os.getenv("RETRIEVER_K", 3))
 
+# --- Metadatos de release (Software Delivery) ---
+# Los define el pipeline al desplegar. Permiten a Dynatrace distinguir versiones
+# (Release monitoring) y al Site Reliability Guardian comparar v1 vs v2.
+APP_VERSION = os.getenv("APP_VERSION", "dev")
+DEPLOYMENT_ENV = os.getenv("DEPLOYMENT_ENV", "local")
+
+# Release defectuosa simulada: DEMO_FAULT = none | latencia | timeout_vectorstore | error_llm | aleatorio
+# DEMO_FAULT_RATE = fracción de consultas afectadas (0.0 a 1.0)
+DEMO_FAULT = os.getenv("DEMO_FAULT", "none").lower()
+DEMO_FAULT_RATE = float(os.getenv("DEMO_FAULT_RATE", 0.3))
+
 # --- Autoinstrumentación Dynatrace / OpenLLMetry ---
 os.environ["OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE"] = "delta"
 
@@ -56,10 +68,16 @@ if DT_ENDPOINT and DT_API_TOKEN:
         app_name=SERVICE_NAME,
         api_endpoint=DT_ENDPOINT,
         headers={"Authorization": f"Api-Token {DT_API_TOKEN}"},
-        resource_attributes={"service.name": SERVICE_NAME},
+        resource_attributes={
+            "service.name": SERVICE_NAME,
+            "service.version": APP_VERSION,
+            "deployment.environment": DEPLOYMENT_ENV,
+        },
         disable_batch=True
     )
-    logger.info(f"Dynatrace AI Observability habilitado para: {SERVICE_NAME}")
+    logger.info(f"Dynatrace AI Observability habilitado para: {SERVICE_NAME} v{APP_VERSION} ({DEPLOYMENT_ENV})")
+    if DEMO_FAULT != "none":
+        logger.warning(f"Release con falla simulada: DEMO_FAULT={DEMO_FAULT} DEMO_FAULT_RATE={DEMO_FAULT_RATE}")
 else:
     logger.warning("DT_ENDPOINT o DT_API_TOKEN no definidos. Ejecutando sin telemetría remota.")
 
@@ -111,9 +129,15 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=f"AI Chat Service - {ATTENDEE_ID}",
     description="Agente Experto en Dynatrace AI Observability, Python e IA",
-    version="1.0.0",
+    version=APP_VERSION,
     lifespan=lifespan
 )
+
+# Spans HTTP de servidor (http.route, status code): base de los objetivos de
+# tasa de error y latencia del Site Reliability Guardian.
+if DT_ENDPOINT and DT_API_TOKEN:
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="health,info,static")
 
 app.add_middleware(
     CORSMiddleware,
@@ -195,7 +219,10 @@ async def get_info():
         "attendee_id": ATTENDEE_ID,
         "service_name": SERVICE_NAME,
         "provider": provider,
-        "model": active_model
+        "model": active_model,
+        "version": APP_VERSION,
+        "environment": DEPLOYMENT_ENV,
+        "demo_fault": DEMO_FAULT
     }
 
 
@@ -217,6 +244,9 @@ async def chat(request: ChatRequest):
     try:
         if request.simulate_errors:          # ← NUEVO: ¿el checkbox está marcado?
             await simular_falla()            # ← NUEVO: inyecta una falla
+        elif DEMO_FAULT != "none" and random.random() < DEMO_FAULT_RATE:
+            # Falla propia de la release (la activa el pipeline con DEMO_FAULT)
+            await simular_falla(None if DEMO_FAULT == "aleatorio" else DEMO_FAULT)
 
         if request.use_rag and retriever and llm:
             respuesta, fuentes = ejecutar_rag(request.message)

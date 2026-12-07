@@ -1,0 +1,39 @@
+# App RAG "Funcionario Público" en contenedor.
+# Ollama sigue corriendo en tu máquina; el contenedor lo alcanza por host.docker.internal.
+#
+# Uso local:
+#   APP_VERSION=1.0.0 docker compose up -d --build        (bash)
+#   $env:APP_VERSION="1.0.0"; docker compose up -d --build (PowerShell)
+#
+# Variables de la demo (las definirá el pipeline):
+#   APP_VERSION     versión de la release (tag de Git), viaja a Dynatrace como service.version
+#   DEPLOYMENT_ENV  ambiente lógico (demo, staging, produccion)
+#   DEMO_FAULT      none | latencia | timeout_vectorstore | error_llm | aleatorio -> release defectuosa
+#   DEMO_FAULT_RATE fracción de consultas afectadas (por defecto 0.3)
+#   OTEL_SERVICE_NAME  opcional; si no se define se usa ai-chat-service-<ATTENDEE_ID> del .env
+
+services:
+  app:
+    build:
+      context: ./app
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    image: funcionario-rag:${APP_VERSION:-dev}
+    container_name: funcionario-rag
+    env_file:
+      - .env                       # DT_ENDPOINT, DT_API_TOKEN, LLM_PROVIDER, LLM_MODEL, ...
+    environment:
+      APP_VERSION: ${APP_VERSION:-dev}
+      DEPLOYMENT_ENV: ${DEPLOYMENT_ENV:-local}
+      DEMO_FAULT: ${DEMO_FAULT:-none}
+      DEMO_FAULT_RATE: ${DEMO_FAULT_RATE:-0.3}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # necesario en Linux; inocuo en Windows/macOS
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    labels:
+      app.kubernetes.io/name: funcionario-rag
+      app.kubernetes.io/version: ${APP_VERSION:-dev}
+    restart: unless-stopped

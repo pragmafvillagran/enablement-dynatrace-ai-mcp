@@ -1,0 +1,16 @@
+# Nunca copiar secretos ni artefactos locales a la imagen
+.env
+.env.*
+!.env.template
+__pycache__/
+*.pyc
+server.log
+*.log
+.venv/
+venv/
+chroma_db/
+.chroma/
+test_gemini.py
+Dockerfile
+.dockerignore
+*.bkp

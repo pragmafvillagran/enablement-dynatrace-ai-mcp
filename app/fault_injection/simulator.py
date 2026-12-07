@@ -11,9 +11,14 @@ logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
 
-async def simular_falla():
-    """Inyecta una falla aleatoria y la registra en el span 'simulated_fault'."""
-    escenario = random.choice(ESCENARIOS)
+async def simular_falla(escenario: str | None = None):
+    """Inyecta una falla y la registra en el span 'simulated_fault'.
+
+    Sin argumento elige un escenario al azar (checkbox de la UI).
+    Con argumento usa ese escenario (release defectuosa vía DEMO_FAULT).
+    """
+    if escenario not in ESCENARIOS:
+        escenario = random.choice(ESCENARIOS)
 
     with tracer.start_as_current_span("simulated_fault") as span:
         span.set_attribute("app.simulated_error", escenario)
