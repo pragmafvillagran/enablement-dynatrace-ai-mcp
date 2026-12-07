@@ -1,0 +1,62 @@
+# Plantilla SIN tokens. El dynakube.yaml real (con tokens) se descarga desde
+# Dynatrace > Kubernetes > Add cluster y está excluido de Git.
+apiVersion: v1
+data:
+  apiToken: <BASE64 del token>  # el asistente de Dynatrace lo genera
+  dataIngestToken: <BASE64 del token>  # el asistente de Dynatrace lo genera
+kind: Secret
+metadata:
+  name: docker-desktop-demo
+  namespace: dynatrace
+  labels:
+    dynatrace.com/created-by: "dynatrace.kubernetes"
+type: Opaque
+---
+apiVersion: dynatrace.com/v1beta6
+kind: DynaKube
+metadata:
+  name: docker-desktop-demo
+  namespace: dynatrace
+  labels:
+    dynatrace.com/created-by: "dynatrace.kubernetes"
+  annotations:
+    # Propaga las etiquetas de los pods (app.kubernetes.io/version, app.kubernetes.io/part-of)
+    # a DT_RELEASE_VERSION / DT_RELEASE_PRODUCT en los contenedores inyectados (Release Monitoring)
+    feature.dynatrace.com/label-version-detection: "true"
+# Link to api reference for further information: https://docs.dynatrace.com/docs/ingest-from/setup-on-k8s/reference/dynakube-parameters
+spec:
+  apiUrl: https://wwb03278.live.dynatrace.com/api
+  tokens: docker-desktop-demo
+  oneAgent:
+    cloudNativeFullStack:
+      tolerations:
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/master
+          operator: Exists
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/control-plane
+          operator: Exists
+  activeGate:
+    capabilities:
+      - routing
+      - debugging
+    resources:                    # ajustado para Docker Desktop (un nodo)
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1536Mi
+    replicas: 1
+  kubernetesMonitoring:
+    replicas: 1
+    registration:
+      clusterName: docker-desktop-demo
+    resources:
+      requests:                   # ajustado para Docker Desktop (un nodo)
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1536Mi
+  logMonitoring: {}

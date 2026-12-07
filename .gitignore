@@ -151,3 +151,12 @@ docs/javascripts/mermaid.min.js
 
 # backups
 *.bkp
+
+# Secretos de delivery (token de eventos SDLC); no se suben ni llegan al contenedor
+.env.deliver
+# Historial local de versiones desplegadas (rollback de deploy-local.ps1)
+deliver/.history
+# Logs de los scripts de deliver/
+deliver/logs/
+# DynaKube con tokens de Dynatrace (usar deliver/k8s/dynakube.template.yaml como referencia)
+deliver/k8s/dynakube.yaml

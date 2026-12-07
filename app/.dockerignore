@@ -1,7 +1,7 @@
 # Nunca copiar secretos ni artefactos locales a la imagen
 .env
 .env.*
-!.env.template
+
 __pycache__/
 *.pyc
 server.log

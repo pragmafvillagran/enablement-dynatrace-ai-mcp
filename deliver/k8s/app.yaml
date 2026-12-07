@@ -1,0 +1,113 @@
+# App RAG en Kubernetes (Docker Desktop). Plantilla: deploy-k8s.ps1 reemplaza los __MARCADORES__.
+#
+# Etiquetas de release que lee Dynatrace (Release Monitoring / Kubernetes Workload Release Inventory):
+#   app.kubernetes.io/version  -> versión   (DT_RELEASE_VERSION)
+#   app.kubernetes.io/part-of  -> producto  (DT_RELEASE_PRODUCT)
+#   dynatrace-release-stage    -> stage     (DT_RELEASE_STAGE)
+# Solo se detectan en el pod (spec.template), no en el Deployment.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-chat
+  labels:
+    app.kubernetes.io/part-of: __PRODUCT__
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: funcionario-rag
+  namespace: ai-chat
+  labels:
+    app.kubernetes.io/name: funcionario-rag
+    app.kubernetes.io/part-of: __PRODUCT__
+    app.kubernetes.io/version: "__VERSION__"
+  annotations:
+    kubernetes.io/change-cause: "__CHANGE_CAUSE__"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3            # versiones disponibles para kubectl rollout undo
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                    # la versión nueva arranca antes de bajar la anterior
+      maxUnavailable: 0              # sin corte de servicio
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: funcionario-rag
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: funcionario-rag
+        app.kubernetes.io/part-of: __PRODUCT__
+        app.kubernetes.io/version: "__VERSION__"
+        dynatrace-release-stage: __STAGE__
+    spec:
+      containers:
+        - name: app
+          image: funcionario-rag:__VERSION__
+          imagePullPolicy: IfNotPresent     # imagen local de Docker Desktop, sin registry
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - secretRef:
+                name: ai-chat-env             # creado por deploy-k8s.ps1 desde el .env
+          env:
+            - name: APP_VERSION
+              value: "__VERSION__"
+            - name: DEPLOYMENT_ENV
+              value: "__STAGE__"
+            - name: DEMO_FAULT
+              value: "__FAULT__"
+            - name: DEMO_FAULT_RATE
+              value: "__FAULT_RATE__"
+            - name: OLLAMA_BASE_URL
+              value: "http://host.docker.internal:11434"
+            # Metadata de release para OneAgent (si el Dynatrace Operator inyecta en el pod)
+            - name: DT_RELEASE_VERSION
+              value: "__VERSION__"
+            - name: DT_RELEASE_STAGE
+              value: "__STAGE__"
+            - name: DT_RELEASE_PRODUCT
+              value: "__PRODUCT__"
+            # --- Contexto de Kubernetes para los spans de OpenTelemetry ---
+            # Kubernetes completa estos valores al crear el pod (Downward API)
+            - name: K8S_POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: K8S_POD_UID
+              valueFrom: { fieldRef: { fieldPath: metadata.uid } }
+            - name: K8S_NAMESPACE_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: K8S_NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            # El SDK de OpenTelemetry agrega estos atributos de recurso a todos los spans
+            # (convenciones semánticas k8s.*; Dynatrace los usa para vincular trazas con pod y workload)
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "k8s.cluster.name=docker-desktop-demo,k8s.namespace.name=$(K8S_NAMESPACE_NAME),k8s.deployment.name=funcionario-rag,k8s.pod.name=$(K8S_POD_NAME),k8s.pod.uid=$(K8S_POD_UID),k8s.node.name=$(K8S_NODE_NAME),k8s.container.name=app"
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits:   { cpu: "2",  memory: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: funcionario-rag
+  namespace: ai-chat
+  labels:
+    app.kubernetes.io/name: funcionario-rag
+spec:
+  type: LoadBalancer                 # Docker Desktop lo publica en localhost
+  selector:
+    app.kubernetes.io/name: funcionario-rag
+  ports:
+    - name: http
+      port: __PORT__
+      targetPort: http

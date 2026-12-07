@@ -179,6 +179,59 @@
             animation: pulse 2s infinite;
         }
 
+        .header-badges {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        /* Versión de la release desplegada (Software Delivery) */
+        .version-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0, 214, 118, 0.12);
+            border: 1px solid rgba(0, 214, 118, 0.35);
+            padding: 8px 18px;
+            border-radius: 30px;
+            margin-top: 16px;
+            font-size: 0.85rem;
+            color: #d1fae5;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+            cursor: default;
+        }
+
+        .version-badge:hover {
+            background: rgba(0, 214, 118, 0.22);
+            border-color: rgba(0, 214, 118, 0.6);
+            box-shadow: 0 0 20px rgba(0, 214, 118, 0.25);
+            transform: translateY(-1px);
+        }
+
+        .version-badge.fault:hover {
+            background: rgba(239, 68, 68, 0.25);
+            border-color: rgba(239, 68, 68, 0.75);
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.3);
+        }
+
+        .version-badge strong { color: #fff; font-family: 'Fira Code', 'Consolas', monospace; }
+
+        .version-badge .env {
+            opacity: 0.75;
+            text-transform: uppercase;
+            font-size: 0.72rem;
+            letter-spacing: 0.06em;
+        }
+
+        .version-badge.fault {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: rgba(239, 68, 68, 0.5);
+            color: #fee2e2;
+        }
+
         @keyframes pulse {
             0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 214, 118, 0.7); }
             70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(0, 214, 118, 0); }
@@ -852,9 +905,16 @@
         <header class="header">
             <h1>Dynatrace AI Chat</h1>
             <p class="subtitle">AI Observability Workshop - RAG Assistant</p>
-            <div class="attendee-badge">
-                <span class="dot"></span>
-                <span>Attendee: <strong id="attendeeId" style="color: #fff">Loading...</strong></span>
+            <div class="header-badges">
+                <div class="attendee-badge">
+                    <span class="dot"></span>
+                    <span>Attendee: <strong id="attendeeId" style="color: #fff">Loading...</strong></span>
+                </div>
+                <div class="version-badge" id="versionBadge" title="Versión desplegada">
+                    <span>Release <strong id="appVersion">...</strong></span>
+                    <span class="env" id="appEnv"></span>
+                    <span id="appFault"></span>
+                </div>
             </div>
         </header>
 
@@ -915,7 +975,7 @@
                     <span id="statusText">Connected to Service</span>
                 </div>
                 <div class="status-item">
-                    <span><strong id="serviceName" style="color: #fff">ai-chat-service</strong></span>
+                    <span><strong id="serviceName" style="color: #fff">ai-chat-service</strong> <span id="serviceVersion" style="opacity: 0.7"></span></span>
                 </div>
             </div>
         </div>
@@ -942,6 +1002,7 @@
                 const data = await response.json();
                 attendeeIdEl.textContent = data.attendee_id;
                 serviceNameEl.textContent = data.service_name;
+                renderVersion(data);
                 statusDot.className = 'status-dot connected';
                 statusText.textContent = 'Connected';
             } catch (error) {
@@ -949,6 +1010,18 @@
                 statusDot.className = 'status-dot disconnected';
                 statusText.textContent = 'Disconnected';
             }
+        }
+
+        // Muestra la versión desplegada; en rojo si la release trae una falla simulada
+        function renderVersion(data) {
+            const version = data.version || 'dev';
+            document.getElementById('appVersion').textContent = 'v' + version.replace(/^v/, '');
+            document.getElementById('appEnv').textContent = data.environment ? '· ' + data.environment : '';
+            document.getElementById('serviceVersion').textContent = 'v' + version.replace(/^v/, '');
+            const badge = document.getElementById('versionBadge');
+            const fault = data.demo_fault && data.demo_fault !== 'none';
+            badge.classList.toggle('fault', fault);
+            document.getElementById('appFault').textContent = fault ? '· falla: ' + data.demo_fault : '';
         }
 
         // Send message

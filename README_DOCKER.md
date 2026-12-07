@@ -22,7 +22,7 @@ La app FastAPI corre en Docker. **Ollama y Granite siguen en tu máquina**: el c
 
 ```env
 DT_ENDPOINT=https://<env-id>.live.dynatrace.com/api/v2/otlp
-DT_API_TOKEN=<token con openTelemetryTrace.ingest, metrics.ingest, logs.ingest>
+DT_API_TOKEN=<token con los scopes de la sección "Permisos del token">
 ATTENDEE_ID=fvillagran
 LLM_PROVIDER=ollama
 LLM_MODEL=granite4.1:3b
@@ -30,6 +30,27 @@ EMBEDDING_MODEL=<tu modelo de embeddings en Ollama>
 ```
 
 No pongas `APP_VERSION`, `DEMO_FAULT`, `DEMO_FAULT_RATE` ni `OLLAMA_BASE_URL` en el `.env`: los define compose (y luego el pipeline).
+
+## Permisos del token de Dynatrace
+
+`DT_API_TOKEN` es un access token (Dynatrace > Access Tokens) con estos scopes:
+
+| Nombre en la UI | Scope | Lo usa |
+|---|---|---|
+| Ingest OpenTelemetry traces | `openTelemetryTrace.ingest` | La app: trazas de FastAPI, LangChain y el LLM |
+| Ingest metrics | `metrics.ingest` | La app: métricas de OpenLLMetry (tokens, latencias) |
+| Ingest logs | `logs.ingest` | La app: logs exportados por OTLP |
+| OpenPipeline - Ingest Events, Software Development Lifecycle | `openpipeline.events_sdlc` | Scripts de `deliver/` y el pipeline: eventos de deployment |
+
+**Recomendado: dos tokens.** El de la app (`DT_API_TOKEN`, tres scopes de ingesta) va en `.env` y viaja dentro del contenedor. El de delivery (`DT_SDLC_TOKEN`, solo `openpipeline.events_sdlc`) va en **`.env.deliver`**, que leen únicamente los scripts de `deliver/`: Compose no lo carga y está en `.gitignore`. Así, si se filtra el token del contenedor, no sirve para registrar deployments falsos.
+
+```powershell
+Copy-Item .env.deliver.template .env.deliver   # y completar DT_SDLC_TOKEN
+```
+
+Si no existe `.env.deliver`, los scripts usan `DT_API_TOKEN` (que entonces necesita los cuatro scopes).
+
+Para agregar scopes a un token existente, lo más simple es generar uno nuevo con todos los scopes y reemplazarlo en el `.env`; luego volver a desplegar para que el contenedor lo tome.
 
 ## Levantar la versión 1.0.0
 

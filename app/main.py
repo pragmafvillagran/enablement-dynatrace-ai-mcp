@@ -72,6 +72,9 @@ if DT_ENDPOINT and DT_API_TOKEN:
             "service.name": SERVICE_NAME,
             "service.version": APP_VERSION,
             "deployment.environment": DEPLOYMENT_ENV,
+            # Atributos que Dynatrace usa para Release monitoring con OpenTelemetry
+            "deployment.release_version": APP_VERSION,
+            "deployment.release_stage": DEPLOYMENT_ENV,
         },
         disable_batch=True
     )
