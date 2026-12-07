@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.vectorstores import Chroma
+from langchain_chroma import Chroma
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from traceloop.sdk import Traceloop
@@ -32,6 +32,7 @@ from traceloop.sdk import Traceloop
 from llm_factory import get_chat_llm, get_embeddings_model, get_llm_metadata
 from ai_guardrails import validar_guardrails_entrada
 from prompts import RAG_SYSTEM_PROMPT
+from fault_injection import simular_falla
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -214,6 +215,9 @@ async def chat(request: ChatRequest):
 
     # 2. Ejecución de RAG o consulta directa al motor LLM activo
     try:
+        if request.simulate_errors:          # ← NUEVO: ¿el checkbox está marcado?
+            await simular_falla()            # ← NUEVO: inyecta una falla
+
         if request.use_rag and retriever and llm:
             respuesta, fuentes = ejecutar_rag(request.message)
             return ChatResponse(response=respuesta, attendee_id=ATTENDEE_ID, sources=fuentes)
@@ -226,6 +230,20 @@ async def chat(request: ChatRequest):
         logger.error(f"Error procesando consulta: {e}")
         raise HTTPException(status_code=500, detail=f"Error processing request: {str(e)}")
 
+@app.get("/documents")
+async def list_documents():
+    """Lista todos los fragmentos guardados en Chroma."""
+    if not vectorstore:
+        raise HTTPException(status_code=503, detail="Vector store not initialized")
+
+    data = vectorstore.get()          # ids, documents y metadatas de toda la colección
+    return {
+        "total": len(data["ids"]),
+        "documents": [
+            {"id": doc_id, "content": content, "metadata": metadata}
+            for doc_id, content, metadata in zip(data["ids"], data["documents"], data["metadatas"])
+        ],
+    }
 
 @app.post("/documents")
 async def add_document(request: DocumentRequest):
