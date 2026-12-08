@@ -72,3 +72,6 @@ Complete-Log $true
     Complete-Log $false
     exit 1
 }
+
+# Éxito explícito: quien llama (el pipeline) no debe recibir un $LASTEXITCODE vacío
+exit 0

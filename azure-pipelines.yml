@@ -73,6 +73,7 @@ stages:
                 $p.Version = $env:BUILD_SOURCEBRANCHNAME.TrimStart('v')
                 Write-Host "Versión desde el tag: $($p.Version)"
               }
+              $global:LASTEXITCODE = 0
               & .\deliver\scripts\deploy-k8s.ps1 @p
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -110,12 +111,18 @@ stages:
           # es exactamente la del tráfico. NOT RELEASE (fail) hace fallar la etapa -> Rollback.
           - powershell: |
               Write-Host "Validando la versión $(appVersion) con ${{ parameters.trafficMinutes }} min de tráfico"
+              # $LASTEXITCODE queda vacío si un script termina sin "exit": se reinicia antes de cada llamada
+              # y solo un código distinto de 0 corta el paso (un vacío NO debe saltarse el quality gate)
               $desde = Get-Date
+              $global:LASTEXITCODE = 0
               & .\deliver\scripts\generate-traffic.ps1 -Minutes ${{ parameters.trafficMinutes }}
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              if ($LASTEXITCODE) { Write-Host "##vso[task.logissue type=error]El tráfico de validación falló"; exit $LASTEXITCODE }
               $hasta = Get-Date
+              $global:LASTEXITCODE = 0
               & .\deliver\scripts\trigger-validation.ps1 -Version '$(appVersion)' -From $desde -To $hasta -Wait
-              exit $LASTEXITCODE
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              if ($null -eq $LASTEXITCODE) { Write-Host "##vso[task.logissue type=error]El quality gate no entregó resultado"; exit 1 }
+              exit 0
             name: gate
             displayName: Tráfico + quality gate (Site Reliability Guardian)
             env:
@@ -153,6 +160,7 @@ stages:
           # que podría ser una versión mala de un despliegue previo)
           - powershell: |
               Write-Host "Rollback a la versión previa: $(previousVersion)"
+              $global:LASTEXITCODE = 0
               & .\deliver\scripts\deploy-k8s.ps1 -RollbackTo '$(previousVersion)' -Provider 'azure-devops'
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             displayName: deploy-k8s.ps1 -RollbackTo versión previa
