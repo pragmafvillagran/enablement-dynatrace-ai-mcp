@@ -258,6 +258,15 @@ fetch events, from: now() - 2h
         }
     }
 
+    # Pipeline Observability: evento SDLC de la tarea validation (desde el inicio del tráfico hasta el veredicto)
+    if ($env:TF_BUILD -or $env:TEAMCITY_VERSION) {
+        & "$PSScriptRoot/send-pipeline-event.ps1" -Category task -Type validation -Status finished `
+            -Outcome $(if ($decision -eq 'RELEASE') { 'success' } else { 'failure' }) `
+            -StartTime $From -TaskName 'quality gate (Site Reliability Guardian)' -Version $Version `
+            -Extra @{ 'validation.result' = $resultado; 'ext.release.decision' = $decision } | Out-Null
+        $global:LASTEXITCODE = 0
+    }
+
     Complete-Log ($decision -eq 'RELEASE')
     if ($decision -eq 'RELEASE') { exit 0 } else { exit 1 }
 } catch {

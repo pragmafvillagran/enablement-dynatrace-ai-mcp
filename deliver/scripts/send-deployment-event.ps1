@@ -25,6 +25,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/lib/logging.ps1"
+. "$PSScriptRoot/lib/ci-context.ps1"
 Initialize-Log 'send-deployment-event' $PSBoundParameters
 
 function Get-DotEnvValue([string] $name) {
@@ -113,16 +114,18 @@ $event = [ordered]@{
 }
 if ($commit)  { $event['vcs.ref.head.revision'] = "$commit" }   # columna "commit" del dashboard
 
-# Contexto del pipeline (variables predefinidas de Azure DevOps; solo existen dentro del agente)
-if ($env:BUILD_BUILDID) {
-    $runUrl = "{0}{1}/_build/results?buildId={2}" -f $env:SYSTEM_COLLECTIONURI, $env:SYSTEM_TEAMPROJECT, $env:BUILD_BUILDID
-    $event['cicd.pipeline.name']          = "$env:BUILD_DEFINITIONNAME"
-    $event['cicd.pipeline.run.id']        = "$env:BUILD_BUILDID"
-    $event['cicd.pipeline.run.url.full']  = $runUrl
-    $event['vcs.ref.head.name']           = "$env:BUILD_SOURCEBRANCHNAME"
-    if ($env:BUILD_SOURCEVERSION) { $event['vcs.ref.head.revision'] = "$env:BUILD_SOURCEVERSION" }
-    Write-Log DEBUG "Pipeline: $env:BUILD_DEFINITIONNAME #$env:BUILD_BUILDNUMBER ($runUrl)"
+# Contexto del CI (Azure DevOps, TeamCity o local): pipeline, run, URL, commit y su fecha (lead time)
+$ci = Get-CiContext
+if ($ci.Provider -ne 'local') {
+    $event['cicd.pipeline.name']         = $ci.PipelineName
+    $event['cicd.pipeline.run.id']       = $ci.RunId
+    $event['cicd.pipeline.run.number']   = $ci.RunNumber
+    $event['cicd.pipeline.run.url.full'] = $ci.RunUrl
+    $event['vcs.ref.head.name']          = $ci.Branch
+    Write-Log DEBUG "Pipeline ($($ci.Provider)): $($ci.PipelineName) #$($ci.RunNumber) ($($ci.RunUrl))"
 }
+if ($ci.Commit)     { $event['vcs.ref.head.revision'] = $ci.Commit }
+if ($ci.CommitTime) { $event['ext.vcs.commit.timestamp'] = $ci.CommitTime }
 if ($repoUrl) { $event['vcs.repository.url.full'] = "$repoUrl" }
 
 $uri = "$($envUrl.TrimEnd('/'))/platform/ingest/v1/events.sdlc"

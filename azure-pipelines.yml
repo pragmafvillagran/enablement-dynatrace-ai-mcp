@@ -6,6 +6,7 @@
 #   Deploy    -> build de la imagen + rolling update en Kubernetes + evento de deployment a Dynatrace
 #   Validate  -> tráfico de validación + quality gate (Site Reliability Guardian): Release or Not Release
 #   Rollback  -> solo si el cluster cambió y algo falló: vuelve a la versión previa + evento de rollback
+#   Report    -> siempre: evento SDLC del run (Pipeline Observability, métricas DORA)
 #
 # Versión: si se ejecuta desde un tag vX.Y.Z se usa esa versión; si no, se incrementa la versión
 # que corre en Kubernetes según el parámetro "bump".
@@ -61,6 +62,15 @@ stages:
         steps:
           - checkout: self
             clean: true
+
+          # Pipeline Observability: el run comenzó (evento SDLC pipeline/run/started)
+          - powershell: |
+              & .\deliver\scripts\send-pipeline-event.ps1 -Category pipeline -Type run -Status started
+              exit 0
+            displayName: Evento SDLC - run started
+            env:
+              DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
+              DT_ENV_URL: $(DT_ENV_URL)
 
           - powershell: |
               $p = @{
@@ -173,3 +183,53 @@ stages:
             displayName: Publicar logs
             condition: always()
             continueOnError: true   # si el script falla antes de crear logs, no ensucia el resultado
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Pipeline Observability: resultado global del run (evento SDLC pipeline/run/finished).
+  # Corre SIEMPRE, también si algo falló o se canceló: es lo que alimenta las métricas DORA.
+  - stage: Report
+    displayName: Pipeline Observability
+    dependsOn: [Deploy, Validate, Rollback]
+    condition: always()
+    variables:
+      deployResult:   $[ stageDependencies.Deploy.deploy.result ]
+      validateResult: $[ stageDependencies.Validate.validate.result ]
+      rollbackResult: $[ stageDependencies.Rollback.rollback.result ]
+      appVersion:     $[ stageDependencies.Deploy.deploy.outputs['deploy.appVersion'] ]
+      gateResult:     $[ stageDependencies.Validate.validate.outputs['gate.gateResult'] ]
+    jobs:
+      - job: report
+        displayName: Evento SDLC - run finished
+        steps:
+          - checkout: self
+            clean: true
+
+          - powershell: |
+              $deploy   = '$(deployResult)'
+              $validate = '$(validateResult)'
+              $rollback = '$(rollbackResult)'
+              $gate     = '$(gateResult)'
+              Write-Host "Deploy=$deploy | Validate=$validate | Rollback=$rollback | Quality gate=$gate"
+
+              $okValidate = @('Succeeded', 'SucceededWithIssues')
+              if (@($deploy, $validate, $rollback) -contains 'Canceled') { $outcome = 'canceled' }
+              elseif ($deploy -notin $okValidate -or $validate -notin $okValidate) { $outcome = 'failed' }
+              else { $outcome = 'succeeded' }
+
+              $etapaFallida = $(if ($deploy -notin $okValidate) { 'Deploy' } elseif ($validate -notin $okValidate) { 'Validate' } else { '' })
+              $decision = $(if ($gate -in @('pass', 'warning')) { 'RELEASE' } elseif ($gate) { 'NOT RELEASE' } else { '' })
+              $extra = @{
+                'ext.deployment.rolled_back' = ($rollback -eq 'Succeeded')
+                'ext.pipeline.failed_stage'  = $etapaFallida
+                'ext.release.decision'       = $decision
+                'validation.result'          = $gate
+              }
+              $version = '$(appVersion)'
+              Write-Host "Resultado del run: $outcome $(if ($etapaFallida) { "(falló $etapaFallida)" })"
+              & .\deliver\scripts\send-pipeline-event.ps1 -Category pipeline -Type run -Status finished `
+                  -Outcome $outcome -Version $version -Extra $extra
+              exit 0
+            displayName: Evento SDLC - run finished
+            env:
+              DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
+              DT_ENV_URL: $(DT_ENV_URL)

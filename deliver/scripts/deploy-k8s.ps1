@@ -186,8 +186,16 @@ try {
             } else {
                 $env:APP_VERSION = $Version
                 $sw = [Diagnostics.Stopwatch]::StartNew()
+                $inicioBuild = Get-Date
                 $code = Invoke-Logged docker @('compose', 'build')
                 $sw.Stop()
+                # Pipeline Observability: evento SDLC de la tarea build (solo dentro de un CI)
+                if ($env:TF_BUILD -or $env:TEAMCITY_VERSION) {
+                    $resultadoBuild = $(if ($code -eq 0) { 'success' } else { 'failure' })
+                    & "$PSScriptRoot/send-pipeline-event.ps1" -Category task -Type build -Status finished `
+                        -Outcome $resultadoBuild -StartTime $inicioBuild -TaskName "docker build funcionario-rag:$Version" -Version $Version | Out-Null
+                    $global:LASTEXITCODE = 0
+                }
                 if ($code -ne 0) {
                     Write-Stage 1 $totalEtapas 'Build' 'FALLA' "funcionario-rag:$Version (código $code)"
                     throw "El build de funcionario-rag:$Version falló (código $code)"
