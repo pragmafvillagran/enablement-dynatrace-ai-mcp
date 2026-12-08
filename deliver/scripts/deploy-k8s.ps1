@@ -22,7 +22,8 @@ param(
     [string] $Version,
     [ValidateSet('patch', 'minor', 'major')]
     [string] $Bump = 'patch',
-    [switch] $Rollback,
+    [switch] $Rollback,                   # kubectl rollout undo (vuelve a la revisión anterior del Deployment)
+    [string] $RollbackTo,                 # vuelve a una versión concreta (la que corría antes del deploy); usado por el pipeline
     [string] $Stage = 'demo',
     [string] $Product = 'ai-chat',
     [ValidateSet('none', 'latencia', 'timeout_vectorstore', 'error_llm', 'aleatorio')]
@@ -129,8 +130,19 @@ try {
     # --- Resolver la versión a desplegar ---
     $current = Get-K8sVersion
     Write-Log DEBUG "Versión en Kubernetes: $(if ($current) { $current } else { '(sin despliegue)' })"
+    $esRollback = [bool]($Rollback -or $RollbackTo)
+    # En Azure Pipelines: versión previa para que la etapa Rollback sepa a cuál volver
+    if ($env:TF_BUILD) { Write-Host "##vso[task.setvariable variable=previousVersion;isOutput=true]$current" }
 
-    if ($Rollback) {
+    if ($RollbackTo) {
+        $Version = $RollbackTo.TrimStart('v')
+        if ($current -eq $Version) {
+            Write-Log WARN "Ya está corriendo la versión $Version: no hay nada que revertir"
+            Complete-Log $true
+            exit 0
+        }
+        $modo = 'rollback'
+    } elseif ($Rollback) {
         if (-not $current) { throw 'No hay un Deployment en Kubernetes para hacer rollback.' }
         $modo = 'rollback'
     } elseif (-not $Version) {
@@ -153,6 +165,8 @@ try {
 
     if ($Rollback) {
         Write-Log WARN "ROLLBACK Kubernetes $ns/$deploy desde $desde (kubectl rollout undo)"
+    } elseif ($RollbackTo) {
+        Write-Log WARN "ROLLBACK Kubernetes $ns/${deploy}: $desde -> $Version (versión previa al deploy) | stage $Stage"
     } else {
         $Version = $Version.TrimStart('v')
         Write-Log INFO "Despliegue Kubernetes $ns/${deploy}: $desde -> $Version ($modo) | stage $Stage | falla $Fault"
@@ -187,6 +201,7 @@ try {
         if ($Rollback) {
             $code = Invoke-Logged kubectl @('rollout', 'undo', "deployment/$deploy", '-n', $ns)
             if ($code -ne 0) { Write-Stage 2 $totalEtapas 'Despliegue' 'FALLA' 'kubectl rollout undo'; throw 'kubectl rollout undo falló' }
+            if ($env:TF_BUILD) { Write-Host "##vso[task.setvariable variable=applied;isOutput=true]true" }
         } else {
             $faultRateTxt = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $FaultRate)
             $yaml = (Get-Content $manifest -Raw) `
@@ -207,6 +222,8 @@ try {
                 Remove-Item $tmpYaml -Force -ErrorAction SilentlyContinue
             }
             if ($code -ne 0) { Write-Stage 2 $totalEtapas 'Despliegue' 'FALLA' 'kubectl apply'; throw 'kubectl apply falló' }
+            # Desde aquí el cluster cambió: si algo falla después, corresponde rollback
+            if ($env:TF_BUILD) { Write-Host "##vso[task.setvariable variable=applied;isOutput=true]true" }
         }
         $code = Invoke-Logged kubectl @('rollout', 'status', "deployment/$deploy", '-n', $ns, '--timeout=300s')
         $sw.Stop()
@@ -268,10 +285,10 @@ try {
             try {
                 & "$PSScriptRoot/send-deployment-event.ps1" -Version $Version -ServiceName $serviceName -Stage $Stage `
                     -Status $status -StartTimeNs $inicioNs -EndTimeNs $finNs -Fault $Fault -Provider $Provider `
-                    -PreviousVersion $(if ($current) { $current } else { '' }) -IsRollback:$Rollback
+                    -PreviousVersion $(if ($current) { $current } else { '' }) -IsRollback:$esRollback
                 $intento = $env:DELIVER_EVENT_ATTEMPT
                 $estadoEvento = $(if ($intento -eq '1') { 'OK' } else { 'ADVERTENCIA' })
-                $tipo = $(if ($Rollback) { 'rollback' } else { 'deployment' })
+                $tipo = $(if ($esRollback) { 'rollback' } else { 'deployment' })
                 Write-Stage 5 $totalEtapas 'Evento' $estadoEvento "$tipo '$status' enviado a Dynatrace en el intento $intento"
             } catch {
                 Write-Stage 5 $totalEtapas 'Evento' 'FALLA' $_.Exception.Message

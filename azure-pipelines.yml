@@ -5,7 +5,7 @@
 #
 #   Deploy    -> build de la imagen + rolling update en Kubernetes + evento de deployment a Dynatrace
 #   Validate  -> tráfico de validación (y luego: Site Reliability Guardian como quality gate)
-#   Rollback  -> solo si algo falla: kubectl rollout undo + evento de rollback a Dynatrace
+#   Rollback  -> solo si el cluster cambió y algo falló: vuelve a la versión previa + evento de rollback
 #
 # Versión: si se ejecuta desde un tag vX.Y.Z se usa esa versión; si no, se incrementa la versión
 # que corre en Kubernetes según el parámetro "bump".
@@ -86,6 +86,7 @@ stages:
             artifact: logs-deploy
             displayName: Publicar logs
             condition: always()
+            continueOnError: true   # si el script falla antes de crear logs, no ensucia el resultado
 
   # ─────────────────────────────────────────────────────────────────────────────
   - stage: Validate
@@ -118,23 +119,35 @@ stages:
             artifact: logs-validate
             displayName: Publicar logs
             condition: always()
+            continueOnError: true   # si el script falla antes de crear logs, no ensucia el resultado
 
   # ─────────────────────────────────────────────────────────────────────────────
   - stage: Rollback
     displayName: Rollback automático
     dependsOn: [Deploy, Validate]
-    condition: failed()
+    # Solo si el cluster cambió (applied = true) y después algo falló.
+    # Si el despliegue falla antes de aplicar cambios, no hay nada que revertir.
+    condition: |
+      and(
+        eq(dependencies.Deploy.outputs['deploy.deploy.applied'], 'true'),
+        or(eq(dependencies.Deploy.result, 'Failed'), eq(dependencies.Validate.result, 'Failed'))
+      )
+    variables:
+      previousVersion: $[ stageDependencies.Deploy.deploy.outputs['deploy.previousVersion'] ]
     jobs:
       - job: rollback
-        displayName: kubectl rollout undo
+        displayName: Volver a la versión previa
         steps:
           - checkout: self
             clean: true
 
+          # Vuelve a la versión que corría ANTES de este pipeline (no a "la revisión anterior",
+          # que podría ser una versión mala de un despliegue previo)
           - powershell: |
-              & .\deliver\scripts\deploy-k8s.ps1 -Rollback -Provider 'azure-devops'
+              Write-Host "Rollback a la versión previa: $(previousVersion)"
+              & .\deliver\scripts\deploy-k8s.ps1 -RollbackTo '$(previousVersion)' -Provider 'azure-devops'
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            displayName: deploy-k8s.ps1 -Rollback
+            displayName: deploy-k8s.ps1 -RollbackTo versión previa
             env:
               DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
 
@@ -142,3 +155,4 @@ stages:
             artifact: logs-rollback
             displayName: Publicar logs
             condition: always()
+            continueOnError: true   # si el script falla antes de crear logs, no ensucia el resultado
