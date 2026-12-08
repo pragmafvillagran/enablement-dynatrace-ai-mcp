@@ -107,6 +107,17 @@ $event = [ordered]@{
     'deployment.previous_version'    = $PreviousVersion
 }
 if ($commit)  { $event['vcs.ref.head.revision'] = "$commit" }   # columna "commit" del dashboard
+
+# Contexto del pipeline (variables predefinidas de Azure DevOps; solo existen dentro del agente)
+if ($env:BUILD_BUILDID) {
+    $runUrl = "{0}{1}/_build/results?buildId={2}" -f $env:SYSTEM_COLLECTIONURI, $env:SYSTEM_TEAMPROJECT, $env:BUILD_BUILDID
+    $event['cicd.pipeline.name']          = "$env:BUILD_DEFINITIONNAME"
+    $event['cicd.pipeline.run.id']        = "$env:BUILD_BUILDID"
+    $event['cicd.pipeline.run.url.full']  = $runUrl
+    $event['vcs.ref.head.name']           = "$env:BUILD_SOURCEBRANCHNAME"
+    if ($env:BUILD_SOURCEVERSION) { $event['vcs.ref.head.revision'] = "$env:BUILD_SOURCEVERSION" }
+    Write-Log DEBUG "Pipeline: $env:BUILD_DEFINITIONNAME #$env:BUILD_BUILDNUMBER ($runUrl)"
+}
 if ($repoUrl) { $event['vcs.repository.url.full'] = "$repoUrl" }
 
 $uri = "$($envUrl.TrimEnd('/'))/platform/ingest/v1/events.sdlc"

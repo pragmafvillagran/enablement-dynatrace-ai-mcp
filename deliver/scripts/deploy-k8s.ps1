@@ -30,7 +30,8 @@ param(
     [double] $FaultRate = 0.3,
     [int]    $Port = 8000,
     [switch] $Rebuild,
-    [switch] $SkipEvent
+    [switch] $SkipEvent,
+    [string] $Provider = 'kubernetes'     # origen del evento: kubernetes (local) | azure-devops (pipeline)
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/lib/logging.ps1"
@@ -87,7 +88,16 @@ function Get-LatestImageVersion {
 function Update-AppSecret {
     # Secret ai-chat-env desde el .env: sin comentarios, sin comentarios al final de línea y sin DT_SDLC_TOKEN
     $envFile = Join-Path $repoRoot '.env'
-    if (-not (Test-Path $envFile)) { throw "No existe $envFile" }
+    if (-not (Test-Path $envFile)) {
+        # En el pipeline el checkout no trae el .env (está en .gitignore): se usa el Secret que ya existe
+        $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try { kubectl get secret ai-chat-env -n $ns 2>$null | Out-Null; $existe = ($LASTEXITCODE -eq 0) } finally { $ErrorActionPreference = $prev }
+        if ($existe) {
+            Write-Log WARN "No hay .env en $repoRoot: se mantiene el Secret ai-chat-env existente en el cluster"
+            return 0
+        }
+        throw "No existe $envFile ni el Secret ai-chat-env en el cluster"
+    }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("ai-chat-env-{0}.env" -f [guid]::NewGuid())
     $claves = @()
     try {
@@ -257,7 +267,7 @@ try {
             Remove-Item Env:\DELIVER_EVENT_ATTEMPT -ErrorAction SilentlyContinue
             try {
                 & "$PSScriptRoot/send-deployment-event.ps1" -Version $Version -ServiceName $serviceName -Stage $Stage `
-                    -Status $status -StartTimeNs $inicioNs -EndTimeNs $finNs -Fault $Fault -Provider 'kubernetes' `
+                    -Status $status -StartTimeNs $inicioNs -EndTimeNs $finNs -Fault $Fault -Provider $Provider `
                     -PreviousVersion $(if ($current) { $current } else { '' }) -IsRollback:$Rollback
                 $intento = $env:DELIVER_EVENT_ATTEMPT
                 $estadoEvento = $(if ($intento -eq '1') { 'OK' } else { 'ADVERTENCIA' })

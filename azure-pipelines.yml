@@ -1,0 +1,144 @@
+# Pipeline de Software Delivery para la app RAG (AI Observability + Dynatrace Deliver)
+#
+# Corre en el agente self-hosted del pool "local-demo" (el notebook con Docker Desktop + Kubernetes).
+# Reutiliza los scripts de deliver/scripts: lo mismo que se ensayó a mano, ahora automatizado.
+#
+#   Deploy    -> build de la imagen + rolling update en Kubernetes + evento de deployment a Dynatrace
+#   Validate  -> tráfico de validación (y luego: Site Reliability Guardian como quality gate)
+#   Rollback  -> solo si algo falla: kubectl rollout undo + evento de rollback a Dynatrace
+#
+# Versión: si se ejecuta desde un tag vX.Y.Z se usa esa versión; si no, se incrementa la versión
+# que corre en Kubernetes según el parámetro "bump".
+#
+# Requisitos en Azure DevOps:
+#   - Agent pool "local-demo" con el agente ejecutándose (run.cmd) con el usuario del notebook
+#   - Variable group "dynatrace" con DT_SDLC_TOKEN (secreta, scope openpipeline.events_sdlc)
+
+trigger:
+  branches:
+    exclude: ['*']          # sin despliegues por cada push: se ejecuta a mano o con un tag
+  tags:
+    include: ['v*']
+
+pr: none
+
+parameters:
+  - name: bump
+    displayName: Incremento de versión (si no es un tag)
+    type: string
+    default: patch
+    values: [patch, minor, major]
+  - name: fault
+    displayName: Falla simulada en la versión (demo de regresión)
+    type: string
+    default: none
+    values: [none, latencia, timeout_vectorstore, error_llm, aleatorio]
+  - name: faultRate
+    displayName: Fracción de consultas afectadas por la falla
+    type: string
+    default: '0.3'
+  - name: trafficMinutes
+    displayName: Minutos de tráfico de validación
+    type: number
+    default: 3
+
+variables:
+  - group: dynatrace
+
+pool:
+  name: local-demo
+
+stages:
+  # ─────────────────────────────────────────────────────────────────────────────
+  - stage: Deploy
+    displayName: Build y despliegue
+    jobs:
+      - job: deploy
+        displayName: Build + rolling update en Kubernetes
+        steps:
+          - checkout: self
+            clean: true
+
+          - powershell: |
+              $p = @{
+                Bump      = '${{ parameters.bump }}'
+                Fault     = '${{ parameters.fault }}'
+                FaultRate = [double]::Parse('${{ parameters.faultRate }}', [Globalization.CultureInfo]::InvariantCulture)
+                Provider  = 'azure-devops'
+              }
+              if ($env:BUILD_SOURCEBRANCH -like 'refs/tags/v*') {
+                $p.Version = $env:BUILD_SOURCEBRANCHNAME.TrimStart('v')
+                Write-Host "Versión desde el tag: $($p.Version)"
+              }
+              & .\deliver\scripts\deploy-k8s.ps1 @p
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+              # Versión efectivamente desplegada, para las etapas siguientes
+              $v = (kubectl get deployment funcionario-rag -n ai-chat -o json | Out-String | ConvertFrom-Json).spec.template.metadata.labels.'app.kubernetes.io/version'
+              Write-Host "##vso[task.setvariable variable=appVersion;isOutput=true]$v"
+              Write-Host "##vso[build.addbuildtag]v$v"
+            name: deploy
+            displayName: deploy-k8s.ps1
+            env:
+              DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
+
+          - publish: deliver/logs
+            artifact: logs-deploy
+            displayName: Publicar logs
+            condition: always()
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  - stage: Validate
+    displayName: Validación de la release
+    dependsOn: Deploy
+    variables:
+      appVersion: $[ stageDependencies.Deploy.deploy.outputs['deploy.appVersion'] ]
+    jobs:
+      - job: validate
+        displayName: Tráfico de validación y quality gate
+        timeoutInMinutes: 30
+        steps:
+          - checkout: self
+            clean: true
+
+          - powershell: |
+              Write-Host "Validando la versión $(appVersion) con ${{ parameters.trafficMinutes }} min de tráfico"
+              & .\deliver\scripts\generate-traffic.ps1 -Minutes ${{ parameters.trafficMinutes }}
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            displayName: Tráfico de validación
+
+          # Próximo paso: Site Reliability Guardian como quality gate.
+          # Este paso enviará el evento "validation triggered", esperará el resultado del Guardian
+          # y fallará si la versión no cumple los objetivos (lo que activa el Rollback).
+          - powershell: |
+              Write-Host "Quality gate pendiente: aquí se evaluará la versión $(appVersion) con el Site Reliability Guardian"
+            displayName: Quality gate (Site Reliability Guardian, próximamente)
+
+          - publish: deliver/logs
+            artifact: logs-validate
+            displayName: Publicar logs
+            condition: always()
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  - stage: Rollback
+    displayName: Rollback automático
+    dependsOn: [Deploy, Validate]
+    condition: failed()
+    jobs:
+      - job: rollback
+        displayName: kubectl rollout undo
+        steps:
+          - checkout: self
+            clean: true
+
+          - powershell: |
+              & .\deliver\scripts\deploy-k8s.ps1 -Rollback -Provider 'azure-devops'
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            displayName: deploy-k8s.ps1 -Rollback
+            env:
+              DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
+
+          - publish: deliver/logs
+            artifact: logs-rollback
+            displayName: Publicar logs
+            condition: always()

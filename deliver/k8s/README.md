@@ -40,6 +40,20 @@ La app queda en http://localhost:8000 (Service LoadBalancer). Requiere que la ap
 
 Para que Dynatrace las use se necesita el Dynatrace Operator (0.10.0+) con el feature flag `feature.dynatrace.com/label-version-detection=true` en el DynaKube.
 
+## Requisito en el tenant: New Kubernetes experience
+
+Sin esto, el cluster no aparece en la app Kubernetes ni se crean en Smartscape las entidades `K8S_DEPLOYMENT`/`K8S_POD`, y el tile **K8s Workloads** de Release Monitoring queda vacío:
+
+1. Dynatrace > Settings > Cloud and virtualization > **Kubernetes app** > activar **New Kubernetes experience**.
+2. Reiniciar el pod de monitoreo para que tome la configuración: `kubectl delete pod -n dynatrace docker-desktop-demo-kubemon-0`.
+3. Verificar en sus logs `kubernetesAppEnabled=true` y `kubernetesSmartscapeEnabled=true`:
+
+```powershell
+kubectl logs -n dynatrace docker-desktop-demo-kubemon-0 -c kubemon | Select-String "kubernetesAppEnabled"
+```
+
+(La anotación `feature.dynatrace.com/k8s-app-enabled` del DynaKube está deprecada: no usarla.)
+
 ## Comandos útiles
 
 ```powershell
