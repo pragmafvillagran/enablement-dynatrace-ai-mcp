@@ -13,6 +13,7 @@
 # Requisitos en Azure DevOps:
 #   - Agent pool "local-demo" con el agente ejecutándose (run.cmd) con el usuario del notebook
 #   - Variable group "dynatrace" con DT_SDLC_TOKEN (secreta, scope openpipeline.events_sdlc)
+#     y DT_ENV_URL (no secreta, p. ej. https://<tenant>.live.dynatrace.com)
 
 trigger:
   branches:
@@ -81,6 +82,7 @@ stages:
             displayName: deploy-k8s.ps1
             env:
               DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
+              DT_ENV_URL: $(DT_ENV_URL)
 
           - publish: deliver/logs
             artifact: logs-deploy
@@ -150,6 +152,7 @@ stages:
             displayName: deploy-k8s.ps1 -RollbackTo versión previa
             env:
               DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
+              DT_ENV_URL: $(DT_ENV_URL)
 
           - publish: deliver/logs
             artifact: logs-rollback

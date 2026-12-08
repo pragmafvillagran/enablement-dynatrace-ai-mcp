@@ -291,8 +291,13 @@ try {
                 $tipo = $(if ($esRollback) { 'rollback' } else { 'deployment' })
                 Write-Stage 5 $totalEtapas 'Evento' $estadoEvento "$tipo '$status' enviado a Dynatrace en el intento $intento"
             } catch {
-                Write-Stage 5 $totalEtapas 'Evento' 'FALLA' $_.Exception.Message
-                throw
+                # La app ya quedó desplegada y sana: un evento que no llega no justifica un rollback.
+                # Se marca como advertencia (y en Azure Pipelines como "Succeeded with issues").
+                Write-Stage 5 $totalEtapas 'Evento' 'ADVERTENCIA' "no se envió a Dynatrace: $($_.Exception.Message)"
+                if ($env:TF_BUILD) {
+                    Write-Host "##vso[task.logissue type=warning]Evento SDLC no enviado a Dynatrace: $($_.Exception.Message)"
+                    Write-Host '##vso[task.complete result=SucceededWithIssues;]'
+                }
             }
         }
         if ($status -eq 'failed') { throw "El despliegue de la versión $Version falló" }

@@ -68,8 +68,11 @@ if ($token) {
     Write-Log DEBUG "Token: $nombreToken ($($script:Origenes[$nombreToken])) = $(Protect-Secret $token)"
     if ($nombreToken -eq 'DT_API_TOKEN') { Write-Log WARN 'Se usa DT_API_TOKEN: se recomienda un DT_SDLC_TOKEN separado en .env.deliver' }
 }
-if (-not $envUrl -or -not $token) {
-    throw 'No encontré la URL del ambiente (DT_ENV_URL o DT_ENDPOINT) ni un token (DT_SDLC_TOKEN o DT_API_TOKEN).'
+if (-not $envUrl) {
+    throw 'Falta la URL del ambiente: define DT_ENV_URL (p. ej. https://<tenant>.live.dynatrace.com) o DT_ENDPOINT.'
+}
+if (-not $token) {
+    throw 'Falta el token: define DT_SDLC_TOKEN (scope openpipeline.events_sdlc) o DT_API_TOKEN.'
 }
 
 $nowNs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() * 1000000
