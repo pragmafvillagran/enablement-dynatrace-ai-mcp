@@ -1,0 +1,653 @@
+{
+  "version": 22,
+  "variables": [
+    {
+      "version": 3,
+      "key": "Guardian",
+      "name": "Guardian",
+      "type": "query",
+      "visible": true,
+      "editable": true,
+      "input": "fetch events, from: now() - 30d\n| filter event.kind == \"SDLC_EVENT\" and event.provider == \"dynatrace.site.reliability.guardian\" and event.type == \"validation\"\n| dedup dt.srg.name | fields dt.srg.name | sort dt.srg.name asc",
+      "multiple": true,
+      "defaultValue": [
+        "3420b2ac-f1cf-4b24-b62d-61ba1ba8ed05*"
+      ]
+    }
+  ],
+  "tiles": {
+    "1": {
+      "type": "markdown",
+      "content": "# Release Validation\n\nQuality gate de cada release con **Site Reliability Guardian**, disparado por el pipeline de **Azure DevOps**.\n\n✅ **pass** → continúa  ·  ⚠ **warning** → continúa con advertencia  ·  ❌ **fail** → la etapa falla y se hace **rollback** a la versión previa\n\n*Qué versión corre y dónde: dashboard PRAGMA - RELEASE MONITORING.*"
+    },
+    "2": {
+      "title": "Release or Not Release",
+      "description": "Decisión del quality gate para la validación más reciente: RELEASE (pass o warning) o NOT RELEASE (fail).",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter in(dt.srg.name, array($Guardian))\n| sort timestamp desc\n| limit 1\n| parse dt.srg.execution_context, \"JSON:ctx\"\n| parse dt.srg.variables, \"JSON_ARRAY:vars\"\n| fieldsAdd version = coalesce(ctx[version], vars[0][definition])\n| fieldsAdd decision = if(validation.result == \"fail\", \"NOT RELEASE\", else: \"RELEASE\")\n| fieldsAdd indicador = concat(if(decision == \"RELEASE\", \"🚀 RELEASE\", else: \"⛔ NOT RELEASE\"), \"  ·  v\", version)\n| fields indicador, decision",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "colorThresholdTarget": "background",
+          "recordField": "indicador"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#2F6863",
+              "field": "decision",
+              "type": "string",
+              "value": "RELEASE"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#C4233B",
+              "field": "decision",
+              "type": "string",
+              "value": "NOT RELEASE"
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "3": {
+      "title": "Validaciones",
+      "description": "Validaciones finalizadas en el período.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter in(dt.srg.name, array($Guardian))\n| summarize validaciones = count()",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "colorThresholdTarget": "background",
+          "recordField": "validaciones"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#134FC9",
+              "field": "validaciones",
+              "value": 0
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "4": {
+      "title": "✅ Pass",
+      "description": "Todos los objetivos cumplen.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter in(dt.srg.name, array($Guardian))\n| summarize pass = countIf(validation.result == \"pass\")",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "colorThresholdTarget": "background",
+          "recordField": "pass"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#6F7380",
+              "field": "pass",
+              "value": 0
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#2F6863",
+              "field": "pass",
+              "value": 1
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "5": {
+      "title": "⚠ Warning",
+      "description": "Algún objetivo en zona de alerta.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter in(dt.srg.name, array($Guardian))\n| summarize warning = countIf(validation.result == \"warning\")",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "colorThresholdTarget": "background",
+          "recordField": "warning"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#6F7380",
+              "field": "warning",
+              "value": 0
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#E8C600",
+              "field": "warning",
+              "value": 1
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "6": {
+      "title": "❌ Fail",
+      "description": "Algún objetivo no cumple: rollback.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter in(dt.srg.name, array($Guardian))\n| summarize fail = countIf(validation.result == \"fail\")",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "colorThresholdTarget": "background",
+          "recordField": "fail"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#2F6863",
+              "field": "fail",
+              "value": 0
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#C4233B",
+              "field": "fail",
+              "value": 1
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "7": {
+      "title": "Aprobación %",
+      "description": "Releases que el gate dejó avanzar (pass + warning) sobre el total.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter in(dt.srg.name, array($Guardian))\n| summarize total = count(), aprobadas = countIf(in(validation.result, {\"pass\", \"warning\"}))\n| fieldsAdd aprobacion = if(total == 0, 0, else: toLong(round(100.0 * aprobadas / total, decimals: 0)))\n| fields aprobacion",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "colorThresholdTarget": "background",
+          "recordField": "aprobacion"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#C4233B",
+              "field": "aprobacion",
+              "value": 0
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#E8C600",
+              "field": "aprobacion",
+              "value": 80
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#2F6863",
+              "field": "aprobacion",
+              "value": 95
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "8": {
+      "type": "markdown",
+      "content": "## Matriz de calidad\nUna fila por validación y una columna por objetivo: valor medido y estado. Es la vista para decidir *por qué* pasó o falló una release."
+    },
+    "9": {
+      "title": "Validaciones por release",
+      "description": "Valor y estado de cada objetivo por validación, con enlace a la ejecución del pipeline.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation.objective\"\n| parse dt.srg.objective, \"JSON:obj\"\n| fieldsAdd icono = if(obj[status] == \"pass\", \"✅\", else: if(obj[status] == \"warning\", \"⚠\", else: if(obj[status] == \"fail\", \"❌\", else: \"•\")))\n| fieldsAdd celda = concat(icono, \" \", toString(round(toDouble(obj[value]), decimals: 1)))\n| summarize volumen  = arrayFirst(arrayRemoveNulls(collectDistinct(if(startsWith(obj[name], \"Volumen\"), celda)))),\n            error    = arrayFirst(arrayRemoveNulls(collectDistinct(if(startsWith(obj[name], \"Tasa\"), celda)))),\n            p95      = arrayFirst(arrayRemoveNulls(collectDistinct(if(startsWith(obj[name], \"Latencia\"), celda)))),\n            by: {task.id}\n| lookup [\n    fetch events\n    | filter event.kind == \"SDLC_EVENT\"\n          and event.provider == \"dynatrace.site.reliability.guardian\"\n          and event.type == \"validation\" and event.status == \"finished\"\n    | parse dt.srg.execution_context, \"JSON:ctx\"\n    | parse dt.srg.variables, \"JSON_ARRAY:vars\"\n    | fieldsAdd version = coalesce(ctx[version], vars[0][definition]),\n                build   = coalesce(ctx[buildId], \"manual\"),\n                runUrl  = ctx[runUrl]\n    | fields task.id, timestamp, guardian = dt.srg.name, version, build, runUrl, resultado = validation.result\n  ], sourceField: task.id, lookupField: task.id, prefix: \"v_\"\n| filter in(v_guardian, array($Guardian))\n| fieldsAdd veredicto = if(v_resultado == \"pass\", \"✅ PASS\", else: if(v_resultado == \"warning\", \"⚠ WARNING\", else: if(v_resultado == \"fail\", \"❌ FAIL\", else: v_resultado)))\n| fieldsAdd pipeline = if(isNull(v_runUrl), \"—\", else: concat(\"[\", v_build, \" ↗](\", v_runUrl, \")\"))\n| fields fecha = v_timestamp, version = v_version, veredicto,\n         `Volumen (consultas)` = volumen, `Error (%)` = error, `p95 (s)` = p95,\n         build = v_build, pipeline\n| sort fecha desc\n| limit 100",
+      "visualization": "table",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#2F6863",
+              "field": "veredicto",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "veredicto"
+                ]
+              },
+              "type": "string",
+              "value": "✅ PASS"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#E8C600",
+              "field": "veredicto",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "veredicto"
+                ]
+              },
+              "type": "string",
+              "value": "⚠ WARNING"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#C4233B",
+              "field": "veredicto",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "veredicto"
+                ]
+              },
+              "type": "string",
+              "value": "❌ FAIL"
+            }
+          ]
+        },
+        "table": {
+          "columnTypeOverrides": [
+            {
+              "fields": [
+                "pipeline"
+              ],
+              "value": "markdown",
+              "disableRemoval": false
+            }
+          ],
+          "columnWidths": {
+            "[\"fecha\"]": 170,
+            "[\"version\"]": 80,
+            "[\"veredicto\"]": 120,
+            "[\"Volumen (consultas)\"]": 150,
+            "[\"Error (%)\"]": 100,
+            "[\"p95 (s)\"]": 100,
+            "[\"build\"]": 190,
+            "[\"pipeline\"]": 170
+          }
+        }
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "10": {
+      "type": "markdown",
+      "content": "## Tendencia\n¿La calidad de las releases mejora? ¿Qué objetivo frena más releases?"
+    },
+    "11": {
+      "title": "Resultados en el tiempo",
+      "description": "Validaciones por resultado.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter in(dt.srg.name, array($Guardian))\n| makeTimeseries validaciones = count(), by: {resultado = validation.result}, interval: 1h",
+      "visualization": "barChart",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#2F6863",
+              "field": "resultado",
+              "type": "string",
+              "value": "pass"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#E8C600",
+              "field": "resultado",
+              "type": "string",
+              "value": "warning"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#C4233B",
+              "field": "resultado",
+              "type": "string",
+              "value": "fail"
+            }
+          ]
+        }
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "12": {
+      "title": "Objetivos que frenan releases",
+      "description": "Veces que cada objetivo terminó en warning o fail.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation.objective\"\n| parse dt.srg.objective, \"JSON:obj\"\n| lookup [\n    fetch events\n    | filter event.kind == \"SDLC_EVENT\"\n          and event.provider == \"dynatrace.site.reliability.guardian\"\n          and event.type == \"validation\" and event.status == \"finished\"\n    | fields task.id, guardian = dt.srg.name\n  ], sourceField: task.id, lookupField: task.id, prefix: \"v_\"\n| filter in(v_guardian, array($Guardian))\n| summarize `❌ fail` = countIf(obj[status] == \"fail\"),\n            `⚠ warning` = countIf(obj[status] == \"warning\"),\n            `✅ pass` = countIf(obj[status] == \"pass\"),\n            by: {objetivo = obj[name]}\n| sort `❌ fail` desc, `⚠ warning` desc",
+      "visualization": "table",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "coloring": {
+          "colorRules": []
+        },
+        "table": {
+          "columnWidths": {
+            "[\"objetivo\"]": 200,
+            "[\"❌ fail\"]": 80,
+            "[\"⚠ warning\"]": 100,
+            "[\"✅ pass\"]": 80
+          }
+        }
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "13": {
+      "type": "markdown",
+      "content": "## Detalle técnico\nUmbrales de cada objetivo. *≥*: más es mejor (falla bajo el umbral) · *≤*: menos es mejor (falla sobre el umbral)."
+    },
+    "14": {
+      "title": "Objetivos y umbrales",
+      "description": "Cada objetivo evaluado con su valor, estado y umbrales de warning y failure.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation.objective\"\n| parse dt.srg.objective, \"JSON:obj\"\n| lookup [\n    fetch events\n    | filter event.kind == \"SDLC_EVENT\"\n          and event.provider == \"dynatrace.site.reliability.guardian\"\n          and event.type == \"validation\" and event.status == \"finished\"\n    | parse dt.srg.execution_context, \"JSON:ctx\"\n    | parse dt.srg.variables, \"JSON_ARRAY:vars\"\n    | fieldsAdd version = coalesce(ctx[version], vars[0][definition]),\n                build   = coalesce(ctx[buildId], \"manual\")\n    | fields task.id, version, build, guardian = dt.srg.name\n  ], sourceField: task.id, lookupField: task.id, prefix: \"val_\"\n// Los eventos de objetivo no traen el nombre del guardian: se toma de su validación (task.id)\n| filter in(val_guardian, array($Guardian))\n| fieldsAdd estado = if(obj[status] == \"pass\", \"✅ pass\",\n                     else: if(obj[status] == \"warning\", \"⚠ warning\",\n                     else: if(obj[status] == \"fail\", \"❌ fail\", else: obj[status])))\n| fieldsAdd regla = if(obj[comparisonOperator] == \"GREATER_THAN_OR_EQUAL\", \"≥ (más es mejor)\", else: \"≤ (menos es mejor)\")\n| fields timestamp, version = val_version, build = val_build,\n         objetivo = obj[name], estado, valor = round(toDouble(obj[value]), decimals: 2), unidad = coalesce(obj[unit], \"\"),\n         warning = obj[warning], failure = obj[target], regla\n| sort timestamp desc, objetivo asc\n| limit 300",
+      "visualization": "table",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#2F6863",
+              "field": "estado",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "estado"
+                ]
+              },
+              "type": "string",
+              "value": "✅ pass"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#E8C600",
+              "field": "estado",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "estado"
+                ]
+              },
+              "type": "string",
+              "value": "⚠ warning"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#C4233B",
+              "field": "estado",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "estado"
+                ]
+              },
+              "type": "string",
+              "value": "❌ fail"
+            }
+          ]
+        },
+        "table": {
+          "columnWidths": {
+            "[\"timestamp\"]": 170,
+            "[\"version\"]": 80,
+            "[\"build\"]": 190,
+            "[\"objetivo\"]": 190,
+            "[\"estado\"]": 110
+          }
+        }
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    }
+  },
+  "layouts": {
+    "1": {
+      "x": 0,
+      "y": 0,
+      "w": 24,
+      "h": 4
+    },
+    "2": {
+      "x": 0,
+      "y": 4,
+      "w": 8,
+      "h": 5
+    },
+    "3": {
+      "x": 8,
+      "y": 4,
+      "w": 4,
+      "h": 5
+    },
+    "4": {
+      "x": 12,
+      "y": 4,
+      "w": 3,
+      "h": 5
+    },
+    "5": {
+      "x": 15,
+      "y": 4,
+      "w": 3,
+      "h": 5
+    },
+    "6": {
+      "x": 18,
+      "y": 4,
+      "w": 3,
+      "h": 5
+    },
+    "7": {
+      "x": 21,
+      "y": 4,
+      "w": 3,
+      "h": 5
+    },
+    "8": {
+      "x": 0,
+      "y": 9,
+      "w": 24,
+      "h": 2
+    },
+    "9": {
+      "x": 0,
+      "y": 11,
+      "w": 24,
+      "h": 5
+    },
+    "10": {
+      "x": 0,
+      "y": 16,
+      "w": 24,
+      "h": 2
+    },
+    "11": {
+      "x": 0,
+      "y": 18,
+      "w": 16,
+      "h": 7
+    },
+    "12": {
+      "x": 16,
+      "y": 18,
+      "w": 8,
+      "h": 7
+    },
+    "13": {
+      "x": 0,
+      "y": 25,
+      "w": 24,
+      "h": 2
+    },
+    "14": {
+      "x": 0,
+      "y": 27,
+      "w": 24,
+      "h": 6
+    }
+  },
+  "settings": {},
+  "annotations": [],
+  "baseQueries": [],
+  "rows": []
+}

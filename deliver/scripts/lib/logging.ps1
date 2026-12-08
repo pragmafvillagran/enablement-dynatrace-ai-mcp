@@ -55,7 +55,14 @@ function Write-Log {
     )
     $ts = Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffzzz'
     $line = '{0} [{1,-5}] [{2}] {3}' -f $ts, $Level, $script:LogScript, $Message
-    if ($script:LogFile) { Add-Content -Path $script:LogFile -Encoding UTF8 -Value $line }
+    if ($script:LogFile) {
+        # El archivo puede estar tomado por otro proceso (otra ejecución, el editor): se reintenta y,
+        # si sigue ocupado, se pierde esa línea del archivo pero el script continúa.
+        for ($i = 1; $i -le 3; $i++) {
+            try { Add-Content -Path $script:LogFile -Encoding UTF8 -Value $line -ErrorAction Stop; break }
+            catch { if ($i -lt 3) { Start-Sleep -Milliseconds 200 } }
+        }
+    }
 
     # DEBUG y CMD solo van al archivo, salvo modo detallado
     if (($Level -eq 'DEBUG' -or $Level -eq 'CMD') -and $env:DELIVER_VERBOSE -ne '1') { return }
