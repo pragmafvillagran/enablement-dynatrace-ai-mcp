@@ -70,6 +70,8 @@ spec:
               value: "__STAGE__"
             - name: DT_RELEASE_PRODUCT
               value: "__PRODUCT__"
+            - name: DT_RELEASE_BUILD_VERSION
+              value: "__BUILD__"
             # --- Contexto de Kubernetes para los spans de OpenTelemetry ---
             # Kubernetes completa estos valores al crear el pod (Downward API)
             - name: K8S_POD_NAME

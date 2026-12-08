@@ -20,6 +20,7 @@ param(
     [long]   $EndTimeNs = 0,
     [string] $Fault = 'none',
     [string] $PreviousVersion = '',
+    [string] $BuildVersion = '',
     [switch] $IsRollback
 )
 $ErrorActionPreference = 'Stop'
@@ -108,6 +109,7 @@ $event = [ordered]@{
     # Distingue un despliegue normal de una vuelta atrás
     'deployment.rollback'            = [bool]$IsRollback
     'deployment.previous_version'    = $PreviousVersion
+    'deployment.release_build_version' = $BuildVersion
 }
 if ($commit)  { $event['vcs.ref.head.revision'] = "$commit" }   # columna "commit" del dashboard
 

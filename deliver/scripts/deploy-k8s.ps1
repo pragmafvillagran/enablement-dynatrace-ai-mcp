@@ -197,6 +197,8 @@ try {
         }
 
         # [2] Despliegue
+        # Build: número de la ejecución del pipeline, o local-<fecha.hora> si se despliega a mano
+        $build = $(if ($env:BUILD_BUILDNUMBER) { $env:BUILD_BUILDNUMBER } else { 'local-' + (Get-Date -Format 'yyyyMMdd.HHmm') })
         $sw = [Diagnostics.Stopwatch]::StartNew()
         if ($Rollback) {
             $code = Invoke-Logged kubectl @('rollout', 'undo', "deployment/$deploy", '-n', $ns)
@@ -207,6 +209,7 @@ try {
             $yaml = (Get-Content $manifest -Raw) `
                 -replace '__VERSION__', $Version -replace '__STAGE__', $Stage -replace '__PRODUCT__', $Product `
                 -replace '__FAULT_RATE__', $faultRateTxt -replace '__FAULT__', $Fault -replace '__PORT__', "$Port" `
+                -replace '__BUILD__', $build `
                 -replace '__CHANGE_CAUSE__', "deploy-k8s $Version ($modo) falla=$Fault"
             $tmpYaml = Join-Path ([IO.Path]::GetTempPath()) ("ai-chat-{0}.yaml" -f [guid]::NewGuid())
             try {
@@ -233,7 +236,7 @@ try {
         }
         if ($Rollback) { $Version = Get-K8sVersion }
         $revision = (Get-K8sDeployment).metadata.annotations.'deployment.kubernetes.io/revision'
-        Write-Stage 2 $totalEtapas 'Despliegue' 'OK' "rolling update a $Version completado, revisión $revision ($(Format-Seconds $sw.Elapsed.TotalSeconds))"
+        Write-Stage 2 $totalEtapas 'Despliegue' 'OK' "rolling update a $Version (build $build) completado, revisión $revision ($(Format-Seconds $sw.Elapsed.TotalSeconds))"
 
         # [3] Health check (a través del Service en localhost)
         Write-Log DEBUG "Health check en http://localhost:$Port/health"
@@ -285,7 +288,8 @@ try {
             try {
                 & "$PSScriptRoot/send-deployment-event.ps1" -Version $Version -ServiceName $serviceName -Stage $Stage `
                     -Status $status -StartTimeNs $inicioNs -EndTimeNs $finNs -Fault $Fault -Provider $Provider `
-                    -PreviousVersion $(if ($current) { $current } else { '' }) -IsRollback:$esRollback
+                    -PreviousVersion $(if ($current) { $current } else { '' }) -IsRollback:$esRollback `
+                    -BuildVersion $build
                 $intento = $env:DELIVER_EVENT_ATTEMPT
                 $estadoEvento = $(if ($intento -eq '1') { 'OK' } else { 'ADVERTENCIA' })
                 $tipo = $(if ($esRollback) { 'rollback' } else { 'deployment' })
