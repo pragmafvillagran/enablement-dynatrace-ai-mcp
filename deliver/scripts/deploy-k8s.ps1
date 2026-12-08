@@ -94,7 +94,7 @@ function Update-AppSecret {
         $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         try { kubectl get secret ai-chat-env -n $ns 2>$null | Out-Null; $existe = ($LASTEXITCODE -eq 0) } finally { $ErrorActionPreference = $prev }
         if ($existe) {
-            Write-Log WARN "No hay .env en $repoRoot: se mantiene el Secret ai-chat-env existente en el cluster"
+            Write-Log WARN "No hay .env en ${repoRoot}: se mantiene el Secret ai-chat-env existente en el cluster"
             return 0
         }
         throw "No existe $envFile ni el Secret ai-chat-env en el cluster"
@@ -137,7 +137,7 @@ try {
     if ($RollbackTo) {
         $Version = $RollbackTo.TrimStart('v')
         if ($current -eq $Version) {
-            Write-Log WARN "Ya está corriendo la versión $Version: no hay nada que revertir"
+            Write-Log WARN "Ya está corriendo la versión ${Version}: no hay nada que revertir"
             Complete-Log $true
             exit 0
         }
