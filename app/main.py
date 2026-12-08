@@ -18,6 +18,7 @@ else:
 warnings.filterwarnings("ignore", message="Invalid type NoneType for attribute")
 
 from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -252,10 +253,12 @@ async def chat(request: ChatRequest):
             await simular_falla(None if DEMO_FAULT == "aleatorio" else DEMO_FAULT)
 
         if request.use_rag and retriever and llm:
-            respuesta, fuentes = ejecutar_rag(request.message)
+            # LangChain/Ollama son bloqueantes: en un hilo aparte para no congelar el event loop
+            # (si no, /health deja de responder y Kubernetes reinicia el pod en medio de la consulta)
+            respuesta, fuentes = await run_in_threadpool(ejecutar_rag, request.message)
             return ChatResponse(response=respuesta, attendee_id=ATTENDEE_ID, sources=fuentes)
 
-        respuesta_directa = llm.invoke(request.message)
+        respuesta_directa = await run_in_threadpool(llm.invoke, request.message)
         texto = respuesta_directa.content if hasattr(respuesta_directa, "content") else str(respuesta_directa)
         return ChatResponse(response=texto, attendee_id=ATTENDEE_ID, sources=None)
 
