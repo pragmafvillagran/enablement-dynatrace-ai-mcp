@@ -21,7 +21,11 @@ services:
     image: funcionario-rag:${APP_VERSION:-dev}
     container_name: funcionario-rag
     env_file:
-      - .env                       # DT_ENDPOINT, DT_API_TOKEN, LLM_PROVIDER, LLM_MODEL, ...
+      # DT_ENDPOINT, DT_API_TOKEN, LLM_PROVIDER, LLM_MODEL, ...
+      # Opcional: en el agente del pipeline no existe .env (no está en Git) y solo se hace el build;
+      # en Kubernetes la configuración llega por el Secret ai-chat-env.
+      - path: .env
+        required: false
     environment:
       APP_VERSION: ${APP_VERSION:-dev}
       DEPLOYMENT_ENV: ${DEPLOYMENT_ENV:-local}
