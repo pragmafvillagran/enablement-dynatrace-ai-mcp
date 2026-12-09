@@ -1,0 +1,503 @@
+{
+  "version": 22,
+  "variables": [],
+  "tiles": {
+    "1": {
+      "type": "markdown",
+      "content": "# Servicio · __SERVICE__\n\nDashboard del servicio **creado automáticamente por el pipeline** en su primer despliegue, desde la plantilla `deliver/dashboards/templates/service-dashboard.json` (*golden path*: el servicio nace con su observabilidad).\n\n**Workload:** `__NAMESPACE__/__WORKLOAD__` · **Producto:** `__PRODUCT__` · **Dueño (Ownership):** `__OWNER__`"
+    },
+    "2": {
+      "type": "markdown",
+      "content": "## Estado actual"
+    },
+    "3": {
+      "title": "Versión en ejecución",
+      "description": "Versión de los pods que corren ahora en Kubernetes.",
+      "type": "data",
+      "query": "smartscapeNodes \"K8S_POD\", from: now() - 5m\n| filter k8s.namespace.name == \"__NAMESPACE__\" and k8s.pod.phase == \"Running\"\n| filter startsWith(name, \"__WORKLOAD__\")\n| summarize pods = count(), by: {version = tags[`app.kubernetes.io/version`]}\n| sort version desc\n| limit 1\n| fieldsAdd version = concat(\"v\", version, \"  ·  \", toString(pods), \" pod(s)\")\n| fields version",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "version",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≠",
+              "customColor": "#134FC9",
+              "field": "version",
+              "type": "string",
+              "value": "__none__"
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "4": {
+      "title": "Dueño",
+      "description": "Equipo dueño según la etiqueta dt.owner del workload (Ownership).",
+      "type": "data",
+      "query": "smartscapeNodes \"K8S_DEPLOYMENT\"\n| filter name == \"__WORKLOAD__\" and k8s.namespace.name == \"__NAMESPACE__\"\n| fields owner = coalesce(tags[`dt.owner`], tags[`owner`], \"sin dueño\")\n| limit 1",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "owner",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#C4233B",
+              "field": "owner",
+              "value": "sin dueño",
+              "type": "string"
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "5": {
+      "title": "Requests",
+      "description": "Solicitudes al servicio en el período.",
+      "type": "data",
+      "query": "fetch spans\n| filter service.name == \"__SERVICE__\" and span.kind == \"server\"\n| summarize requests = count()",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "requests",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#134FC9",
+              "field": "requests",
+              "value": 0
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "6": {
+      "title": "Error rate %",
+      "description": "Solicitudes fallidas sobre el total.",
+      "type": "data",
+      "query": "fetch spans\n| filter service.name == \"__SERVICE__\" and span.kind == \"server\"\n| summarize total = count(), fallidas = countIf(request.is_failed == true or span.status_code == \"error\")\n| fieldsAdd error_pct = if(total == 0, 0.0, else: round(100.0 * fallidas / total, decimals: 1))\n| fields error_pct",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "error_pct",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#2F6863",
+              "field": "error_pct",
+              "value": 0,
+              "type": "double"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#E8C600",
+              "field": "error_pct",
+              "value": 2,
+              "type": "double"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#C4233B",
+              "field": "error_pct",
+              "value": 5,
+              "type": "double"
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "7": {
+      "title": "Latencia p95 (s)",
+      "description": "Percentil 95 de la duración de las solicitudes.",
+      "type": "data",
+      "query": "fetch spans\n| filter service.name == \"__SERVICE__\" and span.kind == \"server\"\n| summarize p95 = percentile(duration, 95)\n| fieldsAdd p95_s = round(toDouble(p95) / 1000000000, decimals: 1)\n| fields p95_s",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "p95_s",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#134FC9",
+              "field": "p95_s",
+              "value": 0,
+              "type": "double"
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "8": {
+      "type": "markdown",
+      "content": "## Golden signals por versión\nTráfico, errores y latencia de cada versión desplegada: una regresión se ve como un cambio entre versiones."
+    },
+    "9": {
+      "title": "Solicitudes por versión",
+      "description": "Solicitudes en el tiempo, por versión.",
+      "type": "data",
+      "query": "fetch spans\n| filter service.name == \"__SERVICE__\" and span.kind == \"server\"\n| makeTimeseries requests = count(), by: {version = deployment.release_version}",
+      "visualization": "lineChart",
+      "visualizationSettings": {
+        "autoSelectVisualization": false
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "10": {
+      "title": "Errores por versión",
+      "description": "Solicitudes fallidas en el tiempo, por versión.",
+      "type": "data",
+      "query": "fetch spans\n| filter service.name == \"__SERVICE__\" and span.kind == \"server\"\n| makeTimeseries errores = countIf(request.is_failed == true or span.status_code == \"error\"), by: {version = deployment.release_version}",
+      "visualization": "barChart",
+      "visualizationSettings": {
+        "autoSelectVisualization": false
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "11": {
+      "title": "Latencia p95 por versión (s)",
+      "description": "Percentil 95 de la duración por versión.",
+      "type": "data",
+      "query": "fetch spans\n| filter service.name == \"__SERVICE__\" and span.kind == \"server\"\n| fieldsAdd dur_s = toDouble(duration) / 1000000000\n| makeTimeseries p95_s = percentile(dur_s, 95), by: {version = deployment.release_version}",
+      "visualization": "lineChart",
+      "visualizationSettings": {
+        "autoSelectVisualization": false
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "12": {
+      "type": "markdown",
+      "content": "## Entregas del servicio\nDespliegues, rollbacks y validaciones del quality gate de este servicio."
+    },
+    "13": {
+      "title": "Despliegues",
+      "description": "Eventos SDLC de despliegue del servicio.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.type == \"deployment\" and event.status == \"finished\"\n      and (service.name == \"__SERVICE__\" or cicd.deployment.name == \"__SERVICE__\")\n| fieldsAdd tipo = if(deployment.rollback == true, \"↩ ROLLBACK\", else: \"deploy\")\n| fields timestamp, tipo, version = deployment.release_version, desde = coalesce(deployment.previous_version, \"—\"),\n         build = coalesce(deployment.release_build_version, \"—\"), falla = demo.fault, proveedor = event.provider\n| sort timestamp desc\n| limit 50",
+      "visualization": "table",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#C4233B",
+              "field": "tipo",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "tipo"
+                ]
+              },
+              "type": "string",
+              "value": "↩ ROLLBACK"
+            }
+          ]
+        },
+        "table": {}
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "14": {
+      "title": "Validaciones (quality gate)",
+      "description": "Resultado del Site Reliability Guardian para las versiones de este servicio.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| filter contains(dt.srg.tags, \"__SERVICE__\")\n| parse dt.srg.execution_context, \"JSON:ctx\"\n| fieldsAdd resultado = if(validation.result == \"pass\", \"✅ pass\", else: if(validation.result == \"warning\", \"⚠ warning\",\n                        else: if(validation.result == \"fail\", \"❌ fail\", else: validation.result)))\n| fields timestamp, version = ctx[version], resultado, build = coalesce(ctx[buildId], \"manual\")\n| sort timestamp desc\n| limit 50",
+      "visualization": "table",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#2F6863",
+              "field": "resultado",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "resultado"
+                ]
+              },
+              "type": "string",
+              "value": "✅ pass"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#E8C600",
+              "field": "resultado",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "resultado"
+                ]
+              },
+              "type": "string",
+              "value": "⚠ warning"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#C4233B",
+              "field": "resultado",
+              "metadata": {
+                "applyTo": "cell",
+                "fields": [
+                  "resultado"
+                ]
+              },
+              "type": "string",
+              "value": "❌ fail"
+            }
+          ]
+        },
+        "table": {}
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    }
+  },
+  "layouts": {
+    "1": {
+      "x": 0,
+      "y": 0,
+      "w": 24,
+      "h": 4
+    },
+    "2": {
+      "x": 0,
+      "y": 4,
+      "w": 24,
+      "h": 1
+    },
+    "3": {
+      "x": 0,
+      "y": 5,
+      "w": 8,
+      "h": 4
+    },
+    "4": {
+      "x": 8,
+      "y": 5,
+      "w": 4,
+      "h": 4
+    },
+    "5": {
+      "x": 12,
+      "y": 5,
+      "w": 4,
+      "h": 4
+    },
+    "6": {
+      "x": 16,
+      "y": 5,
+      "w": 4,
+      "h": 4
+    },
+    "7": {
+      "x": 20,
+      "y": 5,
+      "w": 4,
+      "h": 4
+    },
+    "8": {
+      "x": 0,
+      "y": 9,
+      "w": 24,
+      "h": 2
+    },
+    "9": {
+      "x": 0,
+      "y": 11,
+      "w": 12,
+      "h": 6
+    },
+    "10": {
+      "x": 12,
+      "y": 11,
+      "w": 12,
+      "h": 6
+    },
+    "11": {
+      "x": 0,
+      "y": 17,
+      "w": 24,
+      "h": 6
+    },
+    "12": {
+      "x": 0,
+      "y": 23,
+      "w": 24,
+      "h": 2
+    },
+    "13": {
+      "x": 0,
+      "y": 25,
+      "w": 12,
+      "h": 7
+    },
+    "14": {
+      "x": 12,
+      "y": 25,
+      "w": 12,
+      "h": 7
+    }
+  },
+  "settings": {},
+  "annotations": [],
+  "baseQueries": [],
+  "rows": []
+}

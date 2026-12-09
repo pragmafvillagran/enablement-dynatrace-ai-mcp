@@ -101,6 +101,18 @@ stages:
               DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
               DT_ENV_URL: $(DT_ENV_URL)
 
+          # Golden path: el servicio nace con su dashboard. Si no existe, se crea desde la plantilla
+          # deliver/dashboards/templates/service-dashboard.json (si existe, no se toca).
+          - powershell: |
+              & .\deliver\scripts\ensure-service-dashboard.ps1 -Service 'ai-chat-service-fvillagran' `
+                  -Namespace 'ai-chat' -Workload 'funcionario-rag' -Product 'ai-chat' -Owner 'ia_team'
+              exit 0
+            displayName: Golden path - dashboard del servicio
+            condition: succeeded()
+            env:
+              DT_PLATFORM_TOKEN: $(DT_PLATFORM_TOKEN)
+              DT_ENV_URL: $(DT_ENV_URL)
+
           - publish: deliver/logs
             artifact: logs-deploy
             displayName: Publicar logs
