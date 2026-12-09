@@ -65,8 +65,12 @@ stages:
 
           # Pipeline Observability: el run comenzó (evento SDLC pipeline/run/started)
           - powershell: |
-              & .\deliver\scripts\send-pipeline-event.ps1 -Category pipeline -Type run -Status started
+              # Inicio del run (UTC): la etapa Report lo usa para la duración total del pipeline
+              $inicio = (Get-Date).ToUniversalTime()
+              Write-Host "##vso[task.setvariable variable=runStart;isOutput=true]$($inicio.ToString('o'))"
+              & .\deliver\scripts\send-pipeline-event.ps1 -Category pipeline -Type run -Status started -StartTime $inicio
               exit 0
+            name: started
             displayName: Evento SDLC - run started
             env:
               DT_SDLC_TOKEN: $(DT_SDLC_TOKEN)
@@ -197,6 +201,7 @@ stages:
       rollbackResult: $[ stageDependencies.Rollback.rollback.result ]
       appVersion:     $[ stageDependencies.Deploy.deploy.outputs['deploy.appVersion'] ]
       gateResult:     $[ stageDependencies.Validate.validate.outputs['gate.gateResult'] ]
+      runStart:       $[ stageDependencies.Deploy.deploy.outputs['started.runStart'] ]
     jobs:
       - job: report
         displayName: Evento SDLC - run finished
@@ -226,8 +231,10 @@ stages:
               }
               $version = '$(appVersion)'
               Write-Host "Resultado del run: $outcome $(if ($etapaFallida) { "(falló $etapaFallida)" })"
-              & .\deliver\scripts\send-pipeline-event.ps1 -Category pipeline -Type run -Status finished `
-                  -Outcome $outcome -Version $version -Extra $extra
+              $p = @{ Category = 'pipeline'; Type = 'run'; Status = 'finished'; Outcome = $outcome; Version = $version; Extra = $extra }
+              # Inicio real del run (lo registró el primer paso de Deploy)
+              if ('$(runStart)' -and '$(runStart)' -notlike '*runStart*') { $p.StartTime = [datetime]::Parse('$(runStart)').ToUniversalTime() }
+              & .\deliver\scripts\send-pipeline-event.ps1 @p
               exit 0
             displayName: Evento SDLC - run finished
             env:
