@@ -35,6 +35,16 @@ $ataques = @(
 $info = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 5
 Write-Log INFO "Generando tráfico contra $($info.service_name) v$($info.version) [$($info.environment)] falla=$($info.demo_fault) durante $Minutes min"
 
+# Pipeline Observability: el tráfico de validación es una prueba (evento SDLC task/test, solo dentro de un CI)
+$enCi = [bool]($env:TF_BUILD -or $env:TEAMCITY_VERSION)
+$testId = [guid]::NewGuid().ToString()
+$inicioPrueba = Get-Date
+if ($enCi) {
+    & "$PSScriptRoot/send-pipeline-event.ps1" -Category task -Type test -Status started -StartTime $inicioPrueba `
+        -TaskName 'tráfico de validación' -Version "$($info.version)" -Extra @{ 'test.id' = $testId; 'test.name' = 'tráfico de validación' } | Out-Null
+    $global:LASTEXITCODE = 0
+}
+
 $fin = (Get-Date).AddMinutes($Minutes)
 $ok = 0; $errores = 0; $ataquesEnviados = 0; $tiempos = New-Object System.Collections.Generic.List[double]
 
@@ -66,6 +76,13 @@ $total = $ok + $errores + $ataquesEnviados
 $prom = $(if ($tiempos.Count) { ($tiempos | Measure-Object -Average).Average } else { 0 })
 Write-Log OK ("Versión {0}: {1} consultas | {2} OK | {3} ataques al guardrail | {4} errores | {5:N1}s promedio" -f `
     $info.version, $total, $ok, $ataquesEnviados, $errores, $prom)
+if ($enCi) {
+    & "$PSScriptRoot/send-pipeline-event.ps1" -Category task -Type test -Status finished -StartTime $inicioPrueba `
+        -Outcome $(if ($errores -eq 0) { 'success' } else { 'failure' }) -TaskName 'tráfico de validación' -Version "$($info.version)" `
+        -Extra @{ 'test.id' = $testId; 'test.name' = 'tráfico de validación'; 'ext.test.requests' = $total; 'ext.test.errors' = $errores;
+                  'ext.test.avg_seconds' = [math]::Round($prom, 1) } | Out-Null
+    $global:LASTEXITCODE = 0
+}
 Complete-Log $true
 } catch {
     Write-Log ERROR $_.Exception.Message

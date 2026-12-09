@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   - Pipeline:  event.category = pipeline, event.type = run,  event.status = started | finished
-  - Tarea:     event.category = task,     event.type = build | deployment | validation, event.status = started | finished
+  - Tarea:     event.category = task,     event.type = build | test | deployment | validation, event.status = started | finished
   Datos del CI (pipeline, run, URL, commit) desde lib/ci-context.ps1: funciona igual en Azure DevOps, TeamCity o local.
   Token: DT_SDLC_TOKEN (openpipeline.events_sdlc). Mismo endpoint que el evento de deployment.
   Un evento que no se puede enviar NO hace fallar el pipeline (advertencia), salvo con -Strict.
@@ -17,7 +17,7 @@
 #>
 param(
     [Parameter(Mandatory = $true)] [ValidateSet('pipeline', 'task')] [string] $Category,
-    [Parameter(Mandatory = $true)] [ValidateSet('run', 'build', 'deployment', 'validation')] [string] $Type,
+    [Parameter(Mandatory = $true)] [ValidateSet('run', 'build', 'test', 'deployment', 'validation')] [string] $Type,
     [Parameter(Mandatory = $true)] [ValidateSet('started', 'finished')] [string] $Status,
     [string] $Outcome,                       # pipeline: succeeded | failed | canceled   ·  tarea: success | failure
     [datetime] $StartTime,

@@ -18,7 +18,7 @@
   "tiles": {
     "1": {
       "type": "markdown",
-      "content": "# Pipeline Observability\n\n¿Qué tan rápido y confiable es nuestro proceso de entrega? Eventos **SDLC estándar** emitidos por el propio pipeline (Azure DevOps hoy, TeamCity con los mismos scripts): run, build, deployment, validation y rollback.\n\n*Release Monitoring: qué versión corre · Release Validation: Release or Not Release · Pipeline Observability: cómo se comporta el proceso.*"
+      "content": "# Pipeline Observability\n\n¿Qué tan rápido y confiable es nuestro proceso de entrega? Eventos **SDLC estándar** emitidos por el propio pipeline (Azure DevOps hoy, TeamCity con los mismos scripts): run, build, test, deployment, validation y rollback.\n\n**Arriba, el resultado** (métricas DORA) · **abajo, el diagnóstico** (análisis de Pipeline Observability de Dynatrace): dónde se va el tiempo y dónde se frena."
     },
     "2": {
       "type": "markdown",
@@ -213,7 +213,7 @@
     },
     "7": {
       "type": "markdown",
-      "content": "## Métricas DORA\nReferencia (*State of DevOps*): **Elite** despliega bajo demanda (varias veces al día), lead time < 1 día, change failure rate bajo (≈ 5 %) y recupera en < 1 hora. Con pocos runs son ilustrativas: ganan sentido con semanas de historia."
+      "content": "## Métricas DORA · Throughput\nVelocidad de entrega según el modelo actual de DORA: frecuencia de despliegue, lead time del cambio y tiempo de recuperación de un despliegue fallido. DORA ya no usa niveles (Elite/High/…): se leen como **tendencia** y junto con las de inestabilidad. Con pocos runs son ilustrativas."
     },
     "8": {
       "title": "Deployment frequency (por día)",
@@ -320,61 +320,8 @@
       }
     },
     "10": {
-      "title": "Change failure rate %",
-      "description": "Runs que desplegaron una versión que terminó en NOT RELEASE o rollback, sobre los runs que desplegaron.",
-      "type": "data",
-      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"pipeline\"\n      and event.type == \"run\" and event.status == \"finished\"\n| filter in(cicd.pipeline.name, array($Pipeline))\n| filter isNotNull(deployment.release_version)\n| summarize total = count(), fallidas = countIf(ext.release.decision == \"NOT RELEASE\" or ext.deployment.rolled_back == true)\n| fieldsAdd cfr = if(total == 0, 0, else: toLong(round(100.0 * fallidas / total, decimals: 0)))\n| fields cfr",
-      "visualization": "singleValue",
-      "visualizationSettings": {
-        "autoSelectVisualization": false,
-        "singleValue": {
-          "labelMode": "none",
-          "recordField": "cfr",
-          "colorThresholdTarget": "background"
-        },
-        "coloring": {
-          "colorRules": [
-            {
-              "colorMode": "custom-color",
-              "comparator": "≥",
-              "customColor": "#2F6863",
-              "field": "cfr",
-              "value": 0
-            },
-            {
-              "colorMode": "custom-color",
-              "comparator": "≥",
-              "customColor": "#E8C600",
-              "field": "cfr",
-              "value": 15
-            },
-            {
-              "colorMode": "custom-color",
-              "comparator": "≥",
-              "customColor": "#C4233B",
-              "field": "cfr",
-              "value": 30
-            }
-          ]
-        },
-        "unitsOverrides": []
-      },
-      "querySettings": {
-        "maxResultMegaBytes": 1,
-        "maxResultRecords": 1000,
-        "defaultScanLimitGbytes": 500,
-        "enableSampling": false,
-        "defaultSamplingRatio": 10
-      },
-      "davis": {
-        "davisVisualization": {
-          "isAvailable": true
-        }
-      }
-    },
-    "11": {
-      "title": "Time to restore (min)",
-      "description": "Mediana del tiempo desde el veredicto NOT RELEASE hasta que el rollback deja la versión previa funcionando.",
+      "title": "Failed deployment recovery time (min)",
+      "description": "Mediana del tiempo desde que un despliegue falla (veredicto NOT RELEASE) hasta que el rollback deja la versión previa funcionando. Antes llamada MTTR / time to restore.",
       "type": "data",
       "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"task\" and event.status == \"finished\"\n      and in(event.type, {\"build\", \"deployment\", \"validation\"})\n      and in(event.provider, {\"azure-devops\", \"teamcity\"})\n| filter in(cicd.pipeline.name, array($Pipeline))\n| summarize falla      = max(if(event.type == \"validation\" and task.outcome == \"failure\", end_time)),\n            restaurado = max(if(event.type == \"deployment\" and deployment.rollback == true, end_time)),\n            by: {cicd.pipeline.run.id}\n| filter isNotNull(falla) and isNotNull(restaurado)\n| fieldsAdd restore_min = toDouble(restaurado - falla) / 60000000000.0\n| summarize mediana = round(median(restore_min), decimals: 1)",
       "visualization": "singleValue",
@@ -428,15 +375,240 @@
         }
       }
     },
-    "12": {
+    "11": {
       "type": "markdown",
-      "content": "## Dónde se va el tiempo\nDuración de cada etapa del pipeline y dónde falla."
+      "content": "## Métricas DORA · Instability\nQué tan seguido un cambio causa un problema y cuánto trabajo no planificado genera."
+    },
+    "12": {
+      "title": "Change failure rate %",
+      "description": "Runs que desplegaron una versión que terminó en NOT RELEASE o rollback, sobre los runs que desplegaron.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"pipeline\"\n      and event.type == \"run\" and event.status == \"finished\"\n| filter in(cicd.pipeline.name, array($Pipeline))\n| filter isNotNull(deployment.release_version)\n| summarize total = count(), fallidas = countIf(ext.release.decision == \"NOT RELEASE\" or ext.deployment.rolled_back == true)\n| fieldsAdd cfr = if(total == 0, 0, else: toLong(round(100.0 * fallidas / total, decimals: 0)))\n| fields cfr",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "cfr",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#2F6863",
+              "field": "cfr",
+              "value": 0
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#E8C600",
+              "field": "cfr",
+              "value": 15
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#C4233B",
+              "field": "cfr",
+              "value": 30
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
     },
     "13": {
-      "title": "Duración por etapa (min)",
-      "description": "Duración promedio de build, deployment y validation en el tiempo.",
+      "title": "Deployment rework rate %",
+      "description": "Despliegues no planificados para corregir un problema de producción (rollbacks) sobre el total de despliegues.",
       "type": "data",
-      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"task\" and event.status == \"finished\"\n      and in(event.type, {\"build\", \"deployment\", \"validation\"})\n      and in(event.provider, {\"azure-devops\", \"teamcity\"})\n| filter in(cicd.pipeline.name, array($Pipeline))\n| fieldsAdd etapa = if(event.type == \"deployment\" and deployment.rollback == true, \"rollback\", else: event.type)\n| fieldsAdd dur_min = toDouble(end_time - start_time) / 60000000000.0\n| makeTimeseries minutos = avg(dur_min), by: {etapa}, interval: 1h",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.type == \"deployment\" and event.status == \"finished\"\n      and in(event.provider, {\"azure-devops\", \"teamcity\"})\n| filter in(cicd.pipeline.name, array($Pipeline))\n| summarize total = count(), rework = countIf(deployment.rollback == true)\n| fieldsAdd rework_rate = if(total == 0, 0, else: toLong(round(100.0 * rework / total, decimals: 0)))\n| fields rework_rate",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "rework_rate",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#2F6863",
+              "field": "rework_rate",
+              "value": 0
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#E8C600",
+              "field": "rework_rate",
+              "value": 15
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#C4233B",
+              "field": "rework_rate",
+              "value": 30
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "14": {
+      "type": "markdown",
+      "content": "## Diagnóstico · Análisis de Pipeline Observability\nLos análisis que propone la documentación de Dynatrace sobre eventos SDLC: explican **por qué** las métricas DORA están donde están. *Duración de los cambios abiertos (PR)* requiere eventos de pull request (webhooks del repositorio): no aplica en este flujo."
+    },
+    "15": {
+      "title": "Duración promedio de las pruebas (min)",
+      "description": "Prueba = tráfico de validación de cada release (eventos task/test started y finished con test.id).",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.type == \"test\"\n| filter in(cicd.pipeline.name, array($Pipeline))\n| summarize inicio = min(start_time), fin = max(if(event.status == \"finished\", end_time)), by: {test.id}\n| filter isNotNull(fin)\n| fieldsAdd dur_min = toDouble(fin - inicio) / 60000000000.0\n| summarize promedio = round(avg(dur_min), decimals: 1)",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "promedio",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#134FC9",
+              "field": "promedio",
+              "value": 0,
+              "type": "double"
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "16": {
+      "title": "% de validaciones fallidas",
+      "description": "Validaciones del Site Reliability Guardian en fail sobre las validaciones que no terminaron en error.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\"\n      and event.provider == \"dynatrace.site.reliability.guardian\"\n      and event.type == \"validation\" and event.status == \"finished\"\n| fieldsAdd resultado = coalesce(validation.result, validation.status)\n| summarize todas = countIf(resultado != \"error\"), fallidas = countIf(resultado == \"fail\")\n| fieldsAdd failed_validation_rate = if(todas == 0, 0, else: toLong(round(100.0 * fallidas / todas, decimals: 0)))\n| fields failed_validation_rate",
+      "visualization": "singleValue",
+      "visualizationSettings": {
+        "autoSelectVisualization": false,
+        "singleValue": {
+          "labelMode": "none",
+          "recordField": "failed_validation_rate",
+          "colorThresholdTarget": "background"
+        },
+        "coloring": {
+          "colorRules": [
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#2F6863",
+              "field": "failed_validation_rate",
+              "value": 0
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#E8C600",
+              "field": "failed_validation_rate",
+              "value": 15
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "≥",
+              "customColor": "#C4233B",
+              "field": "failed_validation_rate",
+              "value": 30
+            }
+          ]
+        },
+        "unitsOverrides": []
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "17": {
+      "title": "Distribución de duración de los runs",
+      "description": "Cantidad de runs terminados por tramo de 2 minutos de duración: muestra si el pipeline es estable o tiene runs anormalmente largos.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"pipeline\" and event.type == \"run\" and event.status == \"finished\"\n| filter in(cicd.pipeline.name, array($Pipeline))\n| fieldsAdd dur_s = toDouble(end_time - start_time) / 1000000000.0\n| fieldsAdd tramo = toLong(floor(dur_s / 120))\n| summarize runs = count(), by: {tramo}\n| fieldsAdd duracion = concat(toString(tramo * 2), \"–\", toString(tramo * 2 + 2), \" min\")\n| sort tramo asc\n| fields duracion, runs",
+      "visualization": "categoricalBarChart",
+      "visualizationSettings": {
+        "autoSelectVisualization": false
+      },
+      "querySettings": {
+        "maxResultMegaBytes": 1,
+        "maxResultRecords": 1000,
+        "defaultScanLimitGbytes": 500,
+        "enableSampling": false,
+        "defaultSamplingRatio": 10
+      },
+      "davis": {
+        "davisVisualization": {
+          "isAvailable": true
+        }
+      }
+    },
+    "18": {
+      "title": "Duración por etapa (min)",
+      "description": "Duración promedio de build, test, deployment, validation y rollback en el tiempo.",
+      "type": "data",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"task\" and event.status == \"finished\"\n      and in(event.type, {\"build\", \"test\", \"deployment\", \"validation\"})\n      and in(event.provider, {\"azure-devops\", \"teamcity\"})\n| filter in(cicd.pipeline.name, array($Pipeline))\n| fieldsAdd etapa = if(event.type == \"deployment\" and deployment.rollback == true, \"rollback\", else: event.type)\n| fieldsAdd dur_min = toDouble(end_time - start_time) / 60000000000.0\n| makeTimeseries minutos = avg(dur_min), by: {etapa}, interval: 1h",
       "visualization": "barChart",
       "visualizationSettings": {
         "autoSelectVisualization": false,
@@ -473,6 +645,14 @@
               "field": "etapa",
               "value": "rollback",
               "type": "string"
+            },
+            {
+              "colorMode": "custom-color",
+              "comparator": "=",
+              "customColor": "#8A6BBE",
+              "field": "etapa",
+              "value": "test",
+              "type": "string"
             }
           ]
         }
@@ -490,11 +670,11 @@
         }
       }
     },
-    "14": {
+    "19": {
       "title": "Etapas: duración y fallos",
       "description": "Mediana y p90 de duración por etapa, y cuántas veces falló cada una.",
       "type": "data",
-      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"task\" and event.status == \"finished\"\n      and in(event.type, {\"build\", \"deployment\", \"validation\"})\n      and in(event.provider, {\"azure-devops\", \"teamcity\"})\n| filter in(cicd.pipeline.name, array($Pipeline))\n| fieldsAdd etapa = if(event.type == \"deployment\" and deployment.rollback == true, \"rollback\", else: event.type)\n| fieldsAdd dur_min = toDouble(end_time - start_time) / 60000000000.0\n| fieldsAdd fallo = task.outcome == \"failure\" or cicd.deployment.status == \"failed\"\n| summarize ejecuciones = count(), `mediana (min)` = round(median(dur_min), decimals: 1),\n            `p90 (min)` = round(percentile(dur_min, 90), decimals: 1), fallos = countIf(fallo == true),\n            by: {etapa}\n| sort fallos desc, `mediana (min)` desc",
+      "query": "fetch events\n| filter event.kind == \"SDLC_EVENT\" and event.category == \"task\" and event.status == \"finished\"\n      and in(event.type, {\"build\", \"test\", \"deployment\", \"validation\"})\n      and in(event.provider, {\"azure-devops\", \"teamcity\"})\n| filter in(cicd.pipeline.name, array($Pipeline))\n| fieldsAdd etapa = if(event.type == \"deployment\" and deployment.rollback == true, \"rollback\", else: event.type)\n| fieldsAdd dur_min = toDouble(end_time - start_time) / 60000000000.0\n| fieldsAdd fallo = task.outcome == \"failure\" or cicd.deployment.status == \"failed\"\n| summarize ejecuciones = count(), `mediana (min)` = round(median(dur_min), decimals: 1),\n            `p90 (min)` = round(percentile(dur_min, 90), decimals: 1), fallos = countIf(fallo == true),\n            by: {etapa}\n| sort fallos desc, `mediana (min)` desc",
       "visualization": "table",
       "visualizationSettings": {
         "autoSelectVisualization": false,
@@ -530,11 +710,11 @@
         }
       }
     },
-    "15": {
+    "20": {
       "type": "markdown",
       "content": "## Historial de runs\nCada ejecución del pipeline con su resultado, la decisión del quality gate y el enlace a la ejecución."
     },
-    "16": {
+    "21": {
       "title": "Runs del pipeline",
       "description": "Una fila por run: resultado, versión, decisión del quality gate, rollback y duración.",
       "type": "data",
@@ -700,54 +880,84 @@
     "8": {
       "x": 0,
       "y": 12,
-      "w": 6,
+      "w": 8,
       "h": 5
     },
     "9": {
-      "x": 6,
+      "x": 8,
       "y": 12,
-      "w": 6,
+      "w": 8,
       "h": 5
     },
     "10": {
-      "x": 12,
+      "x": 16,
       "y": 12,
-      "w": 6,
+      "w": 8,
       "h": 5
     },
     "11": {
-      "x": 18,
-      "y": 12,
-      "w": 6,
-      "h": 5
-    },
-    "12": {
       "x": 0,
       "y": 17,
       "w": 24,
       "h": 2
     },
-    "13": {
+    "12": {
       "x": 0,
       "y": 19,
-      "w": 14,
-      "h": 7
+      "w": 12,
+      "h": 5
+    },
+    "13": {
+      "x": 12,
+      "y": 19,
+      "w": 12,
+      "h": 5
     },
     "14": {
-      "x": 14,
-      "y": 19,
-      "w": 10,
-      "h": 7
+      "x": 0,
+      "y": 24,
+      "w": 24,
+      "h": 2
     },
     "15": {
       "x": 0,
       "y": 26,
+      "w": 6,
+      "h": 5
+    },
+    "16": {
+      "x": 6,
+      "y": 26,
+      "w": 6,
+      "h": 5
+    },
+    "17": {
+      "x": 12,
+      "y": 26,
+      "w": 12,
+      "h": 5
+    },
+    "18": {
+      "x": 0,
+      "y": 31,
+      "w": 14,
+      "h": 7
+    },
+    "19": {
+      "x": 14,
+      "y": 31,
+      "w": 10,
+      "h": 7
+    },
+    "20": {
+      "x": 0,
+      "y": 38,
       "w": 24,
       "h": 2
     },
-    "16": {
+    "21": {
       "x": 0,
-      "y": 28,
+      "y": 40,
       "w": 24,
       "h": 8
     }
