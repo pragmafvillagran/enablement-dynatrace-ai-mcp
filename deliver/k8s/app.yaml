@@ -5,12 +5,16 @@
 #   app.kubernetes.io/part-of  -> producto  (DT_RELEASE_PRODUCT)
 #   dynatrace-release-stage    -> stage     (DT_RELEASE_STAGE)
 # Solo se detectan en el pod (spec.template), no en el Deployment.
+#
+# Ownership: dt.owner = identificador del equipo dueño ("Team IA Lab", identifier ia_team, en Settings > Ownership > Teams).
+# Se marca en todos los niveles (namespace, Deployment, pod, proceso y Service) para cobertura completa.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: ai-chat
   labels:
     app.kubernetes.io/part-of: __PRODUCT__
+    dt.owner: ia_team                 # Ownership: dueño del namespace
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -21,6 +25,7 @@ metadata:
     app.kubernetes.io/name: funcionario-rag
     app.kubernetes.io/part-of: __PRODUCT__
     app.kubernetes.io/version: "__VERSION__"
+    dt.owner: ia_team                 # Ownership: dueño del workload
   annotations:
     kubernetes.io/change-cause: "__CHANGE_CAUSE__"
 spec:
@@ -41,6 +46,7 @@ spec:
         app.kubernetes.io/part-of: __PRODUCT__
         app.kubernetes.io/version: "__VERSION__"
         dynatrace-release-stage: __STAGE__
+        dt.owner: ia_team             # Ownership: dueño de los pods
     spec:
       containers:
         - name: app
@@ -72,6 +78,9 @@ spec:
               value: "__PRODUCT__"
             - name: DT_RELEASE_BUILD_VERSION
               value: "__BUILD__"
+            # Ownership del proceso (lo lee OneAgent)
+            - name: DT_CUSTOM_PROP
+              value: "dt.owner=ia_team"
             # --- Contexto de Kubernetes para los spans de OpenTelemetry ---
             # Kubernetes completa estos valores al crear el pod (Downward API)
             - name: K8S_POD_NAME
@@ -105,6 +114,7 @@ metadata:
   namespace: ai-chat
   labels:
     app.kubernetes.io/name: funcionario-rag
+    dt.owner: ia_team                 # Ownership: dueño del Service
 spec:
   type: LoadBalancer                 # Docker Desktop lo publica en localhost
   selector:
