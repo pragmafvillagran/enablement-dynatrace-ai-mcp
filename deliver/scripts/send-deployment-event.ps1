@@ -125,7 +125,7 @@ if ($ci.Provider -ne 'local') {
     Write-Log DEBUG "Pipeline ($($ci.Provider)): $($ci.PipelineName) #$($ci.RunNumber) ($($ci.RunUrl))"
 }
 if ($ci.Commit)     { $event['vcs.ref.head.revision'] = $ci.Commit }
-if ($ci.CommitTime) { $event['ext.vcs.commit.timestamp'] = $ci.CommitTime }
+if ($ci.CommitTime) { $event['ext.vcs.commit.timestamp'] = $ci.CommitTime } else { Write-Log WARN "Sin fecha del commit ($($ci.Commit)): el lead time no se podrá calcular para este despliegue" }
 if ($repoUrl) { $event['vcs.repository.url.full'] = "$repoUrl" }
 
 $uri = "$($envUrl.TrimEnd('/'))/platform/ingest/v1/events.sdlc"

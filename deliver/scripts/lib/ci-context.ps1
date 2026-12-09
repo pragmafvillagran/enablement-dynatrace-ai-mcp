@@ -8,10 +8,14 @@
   Compatible con Windows PowerShell 5.1 y PowerShell 7.
 #>
 
+# Raíz del repo, calculada al cargar este archivo (dentro de una función, $PSScriptRoot apunta al script
+# que la llama y no a lib/, por eso se fija aquí)
+$script:CiRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+
 function Get-GitValue([string[]] $GitArgs) {
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
-        $out = git -C (Resolve-Path "$PSScriptRoot/../../..") @GitArgs 2>$null
+        $out = git -C $script:CiRepoRoot @GitArgs 2>$null
         if ($LASTEXITCODE -ne 0) { return $null }
         return "$out".Trim()
     } catch { return $null } finally { $ErrorActionPreference = $prev; $global:LASTEXITCODE = 0 }
@@ -61,10 +65,11 @@ function Get-CiContext {
     if (-not $ctx.Commit)  { $ctx.Commit  = Get-GitValue @('rev-parse', 'HEAD') }
     if (-not $ctx.Branch)  { $ctx.Branch  = Get-GitValue @('rev-parse', '--abbrev-ref', 'HEAD') }
     if (-not $ctx.RepoUrl) { $ctx.RepoUrl = Get-GitValue @('config', '--get', 'remote.origin.url') }
-    if ($ctx.Commit) {
-        $t = Get-GitValue @('show', '-s', '--format=%cI', $ctx.Commit)
-        if ($t) { try { $ctx.CommitTime = ([datetimeoffset]::Parse($t)).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') } catch { } }
-    }
+    # Fecha del commit (base del lead time for changes): del commit del run o, si no está disponible, de HEAD
+    $t = $null
+    if ($ctx.Commit) { $t = Get-GitValue @('show', '-s', '--format=%cI', $ctx.Commit) }
+    if (-not $t)     { $t = Get-GitValue @('log', '-1', '--format=%cI') }
+    if ($t) { try { $ctx.CommitTime = ([datetimeoffset]::Parse("$t".Trim())).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') } catch { } }
     return $ctx
 }
 
