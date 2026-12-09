@@ -5,7 +5,7 @@
 .DESCRIPTION
   1. Lee la plantilla deliver/dashboards/templates/service-dashboard.json y reemplaza los marcadores
      __SERVICE__, __NAMESPACE__, __WORKLOAD__, __PRODUCT__ y __OWNER__.
-  2. Busca un dashboard con el nombre "Servicio · <servicio>" (API de Documents de la plataforma).
+  2. Busca un dashboard con el nombre "PRAGMA - SERVICE - <SERVICIO>" (API de Documents de la plataforma).
   3. Si no existe, lo crea. Si existe, no lo toca (respeta personalizaciones del equipo).
   Token: DT_PLATFORM_TOKEN con document:documents:read y document:documents:write.
   Un error aquí NO hace fallar el despliegue (advertencia).
@@ -42,7 +42,7 @@ function Get-Setting([string] $name) {
     return $value
 }
 
-$nombre = "Servicio · $Service"
+$nombre = "PRAGMA - SERVICE - $($Service.ToUpper())"
 try {
     $envUrl = Get-Setting 'DT_ENV_URL'
     if (-not $envUrl) {
@@ -71,7 +71,7 @@ try {
 
     # ---- 2. Plantilla con los datos del servicio
     $contenido = [IO.File]::ReadAllText((Resolve-Path $Template), [Text.Encoding]::UTF8)
-    $contenido = $contenido.Replace('__SERVICE__', $Service).Replace('__NAMESPACE__', $Namespace)
+    $contenido = $contenido.Replace('__TITLE__', $nombre).Replace('__SERVICE__', $Service).Replace('__NAMESPACE__', $Namespace)
     $contenido = $contenido.Replace('__WORKLOAD__', $Workload).Replace('__PRODUCT__', $Product).Replace('__OWNER__', $Owner)
     $null = $contenido | ConvertFrom-Json   # valida que sigue siendo JSON
 

@@ -86,6 +86,23 @@ function Get-LatestImageVersion {
     return ($versions | Sort-Object -Descending | Select-Object -First 1).ToString()
 }
 
+function Get-HighestKnownVersion {
+    # Versión más alta conocida: la que corre, las imágenes locales y las revisiones del Deployment
+    # (incluye versiones rechazadas y revertidas). Así una versión rechazada nunca se vuelve a usar.
+    $candidatas = New-Object System.Collections.Generic.List[version]
+    foreach ($v in @((Get-K8sVersion), (Get-LatestImageVersion))) {
+        $sv = ConvertTo-SemVer "$v"; if ($sv) { $candidatas.Add($sv) }
+    }
+    $rs = Get-KubeJson @('get', 'replicasets', '-n', $ns, '-l', "app.kubernetes.io/name=$deploy")
+    if ($rs) {
+        foreach ($item in @($rs.items)) {
+            $sv = ConvertTo-SemVer "$($item.metadata.labels.'app.kubernetes.io/version')"; if ($sv) { $candidatas.Add($sv) }
+        }
+    }
+    if ($candidatas.Count -eq 0) { return $null }
+    return ($candidatas | Sort-Object -Descending | Select-Object -First 1).ToString()
+}
+
 function Update-AppSecret {
     # Secret ai-chat-env desde el .env: sin comentarios, sin comentarios al final de línea y sin DT_SDLC_TOKEN
     $envFile = Join-Path $repoRoot '.env'
@@ -146,7 +163,12 @@ try {
         if (-not $current) { throw 'No hay un Deployment en Kubernetes para hacer rollback.' }
         $modo = 'rollback'
     } elseif (-not $Version) {
-        $base = $(if ($current) { $current } else { Get-LatestImageVersion })
+        # Base = versión más alta conocida (no la que corre): tras un rollback, el siguiente intento
+        # es una versión nueva y no se reutiliza el número de la versión rechazada.
+        $base = Get-HighestKnownVersion
+        if ($current -and $base -and $base -ne $current) {
+            Write-Log INFO "Versión en ejecución $current; versión más alta conocida $base (rechazada o revertida): se continúa desde $base"
+        }
         $sv = ConvertTo-SemVer $base
         if (-not $sv) { $Version = '1.0.0' }
         elseif (-not $current) { $Version = $base }       # primer despliegue en K8s: usa la última imagen local

@@ -4,7 +4,7 @@
   "tiles": {
     "1": {
       "type": "markdown",
-      "content": "# Servicio · __SERVICE__\n\nDashboard del servicio **creado automáticamente por el pipeline** en su primer despliegue, desde la plantilla `deliver/dashboards/templates/service-dashboard.json` (*golden path*: el servicio nace con su observabilidad).\n\n**Workload:** `__NAMESPACE__/__WORKLOAD__` · **Producto:** `__PRODUCT__` · **Dueño (Ownership):** `__OWNER__`"
+      "content": "# __TITLE__\n\nDashboard del servicio **creado automáticamente por el pipeline** en su primer despliegue, desde la plantilla `deliver/dashboards/templates/service-dashboard.json` (*golden path*: el servicio nace con su observabilidad).\n\n**Workload:** `__NAMESPACE__/__WORKLOAD__` · **Producto:** `__PRODUCT__` · **Dueño (Ownership):** `__OWNER__`"
     },
     "2": {
       "type": "markdown",
